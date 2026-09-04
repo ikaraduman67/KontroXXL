@@ -1,4 +1,4 @@
-# KontroXXL Tactical 2.2.0 - Durum Raporu 🚀
+# KontroXXL Tactical 2.2.2 - Durum Raporu 🚀
 
 ## 🚨 KRİTİK DÜZELTMELER (TAMAMLANDI)
 
@@ -12,7 +12,7 @@
 
 - [x] **Otomatik Kapanma/Açılma:** Bilgisayar uyku moduna geçtiğinde (`PowerModeChanged`/Suspend) veya oturum kapatıldığında (`SessionEnding`, `SessionEnded`) Arduino'ya `shutdown` sinyali gönderiliyor; LCD kararıyor ve "SYSTEM OFF" moduna geçiyor. **Not:** ekran kilitlendiğinde (`SessionSwitch`/`SessionLock`) bu sinyal gönderilmiyor — o olay hiçbir yerde dinlenmiyor.
 - [x] **Bağlantı Kontrolü:** Arduino artık "ESTABLISHING..." (Bağlanıyor) modunda başlıyor ve PC'den ilk veriyi alana kadar bekliyor.
-- [ ] **Otomatik Dashboard:** Dashboard hâlâ esnek (resizable) değil — `MainForm.cs`'de `MinimumSize = MaximumSize = new Size(1000, 680)` pencereyi kilitliyor. Yeniden boyutlandırma/tam ekran uyumu **Faz 4 (Avalonia geçişi)** kapsamına ertelendi.
+- [x] **Otomatik Dashboard (2026-09-04, F4-2 ile kapandı):** Dashboard artık esnek. `MainForm.cs`'deki `MinimumSize = MaximumSize` kilidi kaldırıldı; kenar/köşe tutamakları (WM_NCHITTEST), Büyüt/Geri Al düğmesi ve her Resize'da yeniden üretilen yuvarlak köşe var. **Avalonia'ya geçilmedi** — D1 kararı (ii) WinForms hafif fix çıktı. Ayrıntı aşağıdaki "Dashboard Yeniden Boyutlandırma" maddesinde.
 
 ## 🛠️ GELECEK PLANLARI (TODO)
 
