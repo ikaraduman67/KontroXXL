@@ -217,13 +217,22 @@ void lcdPad(const char* s) {    // doğrudan LCD'ye yazar, String oluşturmaz
 
 ### 5.2 Pin Bağlantıları
 
-| Pin | Bileşen |
-|-----|---------|
-| A4 (SDA) | LCD I²C |
-| A5 (SCL) | LCD I²C |
-| 2 | Rotary CLK |
-| 3 | Rotary DT |
-| 4 | Rotary Buton |
+Şema: `docs/images/wiring.svg` (README'de gömülü). Aşağıdaki tablo
+`arduino_kontrol.ino`'daki `#define`'lardan doğrulandı.
+
+| Pin | Bileşen | Not |
+|-----|---------|-----|
+| A4 (SDA) | LCD I²C | `Wire`, 400 kHz, adres 0x27 |
+| A5 (SCL) | LCD I²C | — |
+| 2 | Rotary CLK | `ENCODER_CLK` — **tek kesme hattı** (`attachInterrupt`, INT0) |
+| 4 | Rotary DT | `ENCODER_DT` — ISR içinde okunur |
+| 6 | Rotary buton | `ENCODER_SW` → `EV:CLICK`, 350 ms debounce |
+| 7 | Geri butonu | `GERI_PIN` → `EV:BACK`, 350 ms debounce |
+
+Dördü de `INPUT_PULLUP`; her anahtarın diğer ucu GND'ye gider, harici direnç yok.
+
+> Not: bu tablo daha önce DT'yi pin 3, butonu pin 4 olarak listeliyordu ve geri
+> butonunu hiç göstermiyordu — firmware'le uyuşmuyordu, düzeltildi (2026-09-06).
 
 ### 5.3 Core Kütüphanesi
 

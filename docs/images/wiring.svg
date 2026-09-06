@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 620" width="960" height="620" font-family="ui-sans-serif, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <rect width="960" height="620" fill="#ffffff"/>
+
+  <text x="30" y="40" font-size="20" font-weight="700" fill="#111827">KontroXXL — wiring</text>
+  <text x="30" y="62" font-size="13" fill="#6b7280">Pins taken from firmware/arduino_kontrol/arduino_kontrol.ino — all four inputs are INPUT_PULLUP (the switch shorts the pin to GND).</text>
+
+  <!-- ================= PC ================= -->
+  <rect x="30" y="250" width="150" height="86" rx="8" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/>
+  <text x="105" y="284" font-size="14" font-weight="600" text-anchor="middle" fill="#111827">Windows PC</text>
+  <text x="105" y="304" font-size="12" text-anchor="middle" fill="#6b7280">KontroXXL.exe</text>
+  <text x="105" y="321" font-size="12" text-anchor="middle" fill="#6b7280">(tray)</text>
+
+  <!-- USB link -->
+  <line x1="180" y1="293" x2="250" y2="293" stroke="#111827" stroke-width="3"/>
+  <text x="215" y="283" font-size="11" text-anchor="middle" fill="#374151">USB</text>
+  <text x="215" y="313" font-size="11" text-anchor="middle" fill="#374151">115200 8N1</text>
+
+  <!-- ================= ARDUINO ================= -->
+  <rect x="250" y="150" width="200" height="290" rx="10" fill="#e8f4f2" stroke="#0f766e" stroke-width="2"/>
+  <text x="350" y="178" font-size="14" font-weight="700" text-anchor="middle" fill="#0f766e">Arduino Uno / Nano</text>
+  <text x="350" y="196" font-size="12" text-anchor="middle" fill="#0f766e">ATmega328P · 5 V</text>
+  <line x1="266" y1="208" x2="434" y2="208" stroke="#99c7c0" stroke-width="1"/>
+
+  <text x="440" y="234" font-size="13" text-anchor="end" fill="#111827">5V</text>
+  <text x="440" y="259" font-size="13" text-anchor="end" fill="#111827">GND</text>
+  <text x="440" y="284" font-size="13" text-anchor="end" fill="#111827">A4 · SDA</text>
+  <text x="440" y="309" font-size="13" text-anchor="end" fill="#111827">A5 · SCL</text>
+  <text x="440" y="349" font-size="13" text-anchor="end" fill="#111827">D2 · INT0</text>
+  <text x="440" y="374" font-size="13" text-anchor="end" fill="#111827">D4</text>
+  <text x="440" y="399" font-size="13" text-anchor="end" fill="#111827">D6</text>
+  <text x="440" y="424" font-size="13" text-anchor="end" fill="#111827">D7</text>
+
+  <g fill="#0f766e">
+    <rect x="446" y="224" width="9" height="9"/><rect x="446" y="249" width="9" height="9"/>
+    <rect x="446" y="274" width="9" height="9"/><rect x="446" y="299" width="9" height="9"/>
+    <rect x="446" y="339" width="9" height="9"/><rect x="446" y="364" width="9" height="9"/>
+    <rect x="446" y="389" width="9" height="9"/><rect x="446" y="414" width="9" height="9"/>
+  </g>
+
+  <!-- ================= LCD ================= -->
+  <rect x="640" y="120" width="290" height="150" rx="10" fill="#eef2ff" stroke="#4338ca" stroke-width="2"/>
+  <text x="785" y="148" font-size="14" font-weight="700" text-anchor="middle" fill="#3730a3">16×2 LCD + I²C backpack</text>
+  <text x="785" y="166" font-size="12" text-anchor="middle" fill="#4338ca">PCF8574 · address 0x27 · 400 kHz</text>
+  <rect x="700" y="180" width="200" height="66" rx="4" fill="#1e3a8a" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="800" y="207" font-size="13" font-family="ui-monospace, Consolas, monospace" text-anchor="middle" fill="#a7f3d0">CPU:76%   3.60G</text>
+  <text x="800" y="231" font-size="13" font-family="ui-monospace, Consolas, monospace" text-anchor="middle" fill="#a7f3d0">RAM:42%   04:35</text>
+
+  <text x="658" y="232" font-size="13" fill="#111827">VCC</text>
+  <text x="658" y="257" font-size="13" fill="#111827">GND</text>
+  <text x="658" y="282" font-size="13" fill="#111827">SDA</text>
+  <text x="658" y="307" font-size="13" fill="#111827">SCL</text>
+  <g fill="#4338ca">
+    <rect x="636" y="224" width="9" height="9"/><rect x="636" y="249" width="9" height="9"/>
+    <rect x="636" y="274" width="9" height="9"/><rect x="636" y="299" width="9" height="9"/>
+  </g>
+
+  <!-- ================= ENCODER ================= -->
+  <rect x="640" y="330" width="290" height="150" rx="10" fill="#fff7ed" stroke="#c2410c" stroke-width="2"/>
+  <text x="785" y="356" font-size="14" font-weight="700" text-anchor="middle" fill="#9a3412">Rotary encoder (KY-040)</text>
+  <text x="785" y="374" font-size="12" text-anchor="middle" fill="#c2410c">turn = menu · press = select</text>
+  <circle cx="872" cy="432" r="24" fill="none" stroke="#c2410c" stroke-width="2"/>
+  <line x1="872" y1="414" x2="872" y2="424" stroke="#c2410c" stroke-width="3"/>
+
+  <text x="658" y="397" font-size="13" fill="#111827">CLK</text>
+  <text x="658" y="422" font-size="13" fill="#111827">DT</text>
+  <text x="658" y="447" font-size="13" fill="#111827">SW</text>
+  <text x="658" y="472" font-size="13" fill="#111827">GND</text>
+  <g fill="#c2410c">
+    <rect x="636" y="389" width="9" height="9"/><rect x="636" y="414" width="9" height="9"/>
+    <rect x="636" y="439" width="9" height="9"/>
+  </g>
+  <rect x="636" y="464" width="9" height="9" fill="#1f2937"/>
+
+  <!-- ================= BACK BUTTON ================= -->
+  <rect x="640" y="505" width="290" height="80" rx="10" fill="#faf5ff" stroke="#7e22ce" stroke-width="2"/>
+  <text x="785" y="531" font-size="14" font-weight="700" text-anchor="middle" fill="#6b21a8">Back button (momentary)</text>
+  <rect x="800" y="548" width="74" height="18" rx="9" fill="none" stroke="#7e22ce" stroke-width="2"/>
+  <text x="658" y="544" font-size="13" fill="#111827">leg 1</text>
+  <text x="658" y="569" font-size="13" fill="#111827">leg 2</text>
+  <rect x="636" y="536" width="9" height="9" fill="#7e22ce"/>
+  <rect x="636" y="561" width="9" height="9" fill="#1f2937"/>
+
+  <!-- ================= WIRES ================= -->
+  <polyline points="455,228 636,228" fill="none" stroke="#dc2626" stroke-width="2.5"/>
+  <polyline points="455,253 636,253" fill="none" stroke="#1f2937" stroke-width="2.5"/>
+  <polyline points="455,278 636,278" fill="none" stroke="#2563eb" stroke-width="2.5"/>
+  <polyline points="455,303 636,303" fill="none" stroke="#059669" stroke-width="2.5"/>
+
+  <polyline points="455,343 570,343 570,393 636,393" fill="none" stroke="#ea580c" stroke-width="2.5"/>
+  <polyline points="455,368 550,368 550,418 636,418" fill="none" stroke="#ea580c" stroke-width="2.5"/>
+  <polyline points="455,393 530,393 530,443 636,443" fill="none" stroke="#ea580c" stroke-width="2.5"/>
+  <polyline points="455,418 500,418 500,540 636,540" fill="none" stroke="#7e22ce" stroke-width="2.5"/>
+
+  <!-- ground symbols: encoder GND and button leg 2 -->
+  <g stroke="#1f2937" stroke-width="2.5" fill="none">
+    <polyline points="636,468 600,468 600,478"/>
+    <line x1="588" y1="478" x2="612" y2="478"/>
+    <line x1="592" y1="484" x2="608" y2="484"/>
+    <line x1="596" y1="490" x2="604" y2="490"/>
+
+    <polyline points="636,565 600,565 600,575"/>
+    <line x1="588" y1="575" x2="612" y2="575"/>
+    <line x1="592" y1="581" x2="608" y2="581"/>
+    <line x1="596" y1="587" x2="604" y2="587"/>
+  </g>
+  <text x="580" y="472" font-size="11" text-anchor="end" fill="#374151">to any Arduino GND</text>
+  <text x="580" y="569" font-size="11" text-anchor="end" fill="#374151">to any Arduino GND</text>
+
+  <!-- ================= LEGEND ================= -->
+  <g transform="translate(30, 400)">
+    <text x="0" y="0" font-size="13" font-weight="700" fill="#111827">Legend</text>
+    <line x1="0" y1="18" x2="26" y2="18" stroke="#dc2626" stroke-width="2.5"/>
+    <text x="34" y="22" font-size="12" fill="#374151">5 V</text>
+    <line x1="0" y1="40" x2="26" y2="40" stroke="#1f2937" stroke-width="2.5"/>
+    <text x="34" y="44" font-size="12" fill="#374151">GND</text>
+    <line x1="0" y1="62" x2="26" y2="62" stroke="#2563eb" stroke-width="2.5"/>
+    <text x="34" y="66" font-size="12" fill="#374151">I²C data (SDA)</text>
+    <line x1="0" y1="84" x2="26" y2="84" stroke="#059669" stroke-width="2.5"/>
+    <text x="34" y="88" font-size="12" fill="#374151">I²C clock (SCL)</text>
+    <line x1="0" y1="106" x2="26" y2="106" stroke="#ea580c" stroke-width="2.5"/>
+    <text x="34" y="110" font-size="12" fill="#374151">encoder signal</text>
+    <line x1="0" y1="128" x2="26" y2="128" stroke="#7e22ce" stroke-width="2.5"/>
+    <text x="34" y="132" font-size="12" fill="#374151">back button</text>
+  </g>
+
+  <text x="30" y="600" font-size="11" fill="#6b7280">D2 is the only encoder line on an interrupt (attachInterrupt / INT0) — do not move it to another pin without changing the firmware.</text>
+</svg>
