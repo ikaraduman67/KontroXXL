@@ -1,0 +1,34 @@
+<!--
+  "Tactical" koyu tema. Renkler WinForms dashboard'undan BIREBIR alindi (bkz.
+  MainForm.cs); yerlesim ise Avalonia'nin kendi duzeni. Amac, ayni uygulamaya
+  baktigini hissettirmek — ayni pikselleri kopyalamak degil.
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <Color x:Key="BgDeep">#0A0A0F</Color>
+  <Color x:Key="BgDark">#0F0F14</Color>
+  <Color x:Key="BgMid">#14141C</Color>
+  <Color x:Key="BgCard">#1C1C26</Color>
+  <Color x:Key="Accent">#0078D7</Color>
+  <Color x:Key="AccentGlow">#00BFFF</Color>
+  <Color x:Key="Divider">#282837</Color>
+
+  <SolidColorBrush x:Key="BgDeepBrush" Color="{StaticResource BgDeep}" />
+  <SolidColorBrush x:Key="BgDarkBrush" Color="{StaticResource BgDark}" />
+  <SolidColorBrush x:Key="BgMidBrush" Color="{StaticResource BgMid}" />
+  <SolidColorBrush x:Key="BgCardBrush" Color="{StaticResource BgCard}" />
+  <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource Accent}" />
+  <SolidColorBrush x:Key="AccentGlowBrush" Color="{StaticResource AccentGlow}" />
+  <SolidColorBrush x:Key="DividerBrush" Color="{StaticResource Divider}" />
+
+  <SolidColorBrush x:Key="OkBrush" Color="LimeGreen" />
+  <SolidColorBrush x:Key="WarnBrush" Color="OrangeRed" />
+  <SolidColorBrush x:Key="BadBrush" Color="Tomato" />
+  <SolidColorBrush x:Key="MutedBrush" Color="#A0A0B4" />
+  <SolidColorBrush x:Key="TextBrush" Color="#DCDCDC" />
+  <SolidColorBrush x:Key="PurpleBrush" Color="MediumPurple" />
+  <SolidColorBrush x:Key="CyanBrush" Color="Cyan" />
+  <SolidColorBrush x:Key="TealBrush" Color="#00FFC8" />
+
+</ResourceDictionary>

@@ -1,0 +1,384 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:KontroXXL.Desktop.ViewModels"
+        xmlns:c="using:KontroXXL.Desktop.Controls"
+        x:Class="KontroXXL.Desktop.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="KontroXXL"
+        Width="1120" Height="720"
+        MinWidth="1000" MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgDeepBrush}"
+        Icon="avares://KontroXXL.Desktop/Assets/icon.png">
+
+  <Window.Styles>
+    <Style Selector="TextBlock.h1">
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{StaticResource AccentGlowBrush}" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Margin" Value="0,14,0,6" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.value">
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{StaticResource BgCardBrush}" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="12" />
+    </Style>
+    <Style Selector="RadioButton.nav">
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="Padding" Value="14,12" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="RadioButton.nav:checked">
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Background" Value="#161623" />
+    </Style>
+    <Style Selector="Button.action">
+      <Setter Property="Background" Value="#282832" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Padding" Value="14,8" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="MinWidth" Value="110" />
+    </Style>
+    <Style Selector="Button.danger">
+      <Setter Property="Background" Value="#3C1414" />
+    </Style>
+    <Style Selector="Button.go">
+      <Setter Property="Background" Value="#1E461E" />
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="Background" Value="{StaticResource BgCardBrush}" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel>
+
+    <!-- ÜST ŞERİT -->
+    <Border DockPanel.Dock="Top" Background="{StaticResource BgMidBrush}"
+            BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto" Height="52" Margin="16,0">
+        <TextBlock Grid.Column="0" Text="KONTROXXL" Classes="h1" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="12,3,0,0"
+                   FontSize="11" Foreground="#508CC8"
+                   Text="{Binding ServiceVersion, StringFormat='v{0}'}" />
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Ellipse Width="9" Height="9" VerticalAlignment="Center"
+                   Fill="{Binding IsConnected, Converter={x:Static c:BoolBrush.OkBad}}" />
+          <TextBlock FontSize="12" Text="{Binding ConnectionText}"
+                     Foreground="{Binding IsConnected, Converter={x:Static c:BoolBrush.OkBad}}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ALT ŞERİT: son mesaj -->
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource BgMidBrush}"
+            BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0">
+      <TextBlock Margin="16,8" FontSize="12" Foreground="{StaticResource MutedBrush}"
+                 Text="{Binding LastMessage}" TextTrimming="CharacterEllipsis" />
+    </Border>
+
+    <!-- SOL GEZİNME -->
+    <Border DockPanel.Dock="Left" Width="200" Background="{StaticResource BgMidBrush}"
+            BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,1,0">
+      <StackPanel Margin="0,16,0,0">
+        <RadioButton Classes="nav" GroupName="nav" IsChecked="True"
+                     Command="{Binding ShowPcCommand}" Content="🏠   PC" />
+        <RadioButton Classes="nav" GroupName="nav"
+                     Command="{Binding ShowNasCommand}" Content="📊   NAS" />
+        <RadioButton Classes="nav" GroupName="nav"
+                     Command="{Binding ShowAppsCommand}" Content="📦   NAS APPS" />
+        <RadioButton Classes="nav" GroupName="nav"
+                     Command="{Binding ShowQuickCommand}" Content="🚀   HIZLI İŞLEMLER" />
+        <RadioButton Classes="nav" GroupName="nav"
+                     Command="{Binding ShowSettingsCommand}" Content="⚙   AYARLAR" />
+      </StackPanel>
+    </Border>
+
+    <!-- İÇERİK -->
+    <Grid Margin="16">
+
+      <!-- Servis yok uyarısı: her sayfanın üstünde -->
+      <Border VerticalAlignment="Top" Background="#3C1414" CornerRadius="4" Padding="12,8"
+              IsVisible="{Binding !IsConnected}" ZIndex="10">
+        <TextBlock Foreground="White" FontSize="12"
+                   Text="Servis çalışmıyor. Komutlar devre dışı. Başlatmak için: systemctl --user start kontroxxl" />
+      </Border>
+
+      <!-- PC -->
+      <ScrollViewer IsVisible="{Binding IsPcPage}">
+        <StackPanel Margin="0,44,0,0" DataContext="{Binding Pc}" x:DataType="vm:PcViewModel">
+          <TextBlock Text="PC" Classes="h1" />
+          <UniformGrid Columns="5" Height="190" Margin="0,12,0,0">
+            <c:DonutGauge Title="CPU" Unit="%" Value="{Binding Cpu}" ArcBrush="{StaticResource AccentGlowBrush}" />
+            <c:DonutGauge Title="RAM" Unit="%" Value="{Binding Ram}" ArcBrush="{StaticResource PurpleBrush}" />
+            <c:DonutGauge Title="GPU" Unit="%" Value="{Binding Gpu}" ArcBrush="{StaticResource OkBrush}" />
+            <c:DonutGauge Title="GPU TEMP" Unit="°C" Value="{Binding GpuTemp}" ArcBrush="{StaticResource WarnBrush}" />
+            <c:DonutGauge Title="GPU FAN" Unit="%" Value="{Binding GpuFan}" />
+          </UniformGrid>
+
+          <TextBlock Text="{Binding GhzText}" HorizontalAlignment="Center"
+                     Foreground="{StaticResource TextBrush}" FontSize="14" Margin="0,4,0,0" />
+
+          <TextBlock Classes="section" Foreground="{StaticResource CyanBrush}"
+                     Text="{Binding NetText, StringFormat='PC AĞ HIZI — {0}'}" />
+          <Border Classes="card" Background="{StaticResource BgDarkBrush}" Height="150">
+            <c:Sparkline Values="{Binding NetHistory}" Unit=" Mbps"
+                         LineBrush="{StaticResource CyanBrush}" />
+          </Border>
+
+          <Grid ColumnDefinitions="*,12,*" Margin="0,12,0,0">
+            <Border Grid.Column="0" Classes="card" Background="{StaticResource BgDarkBrush}" Height="110">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="CPU %" Classes="label" />
+                <c:Sparkline Values="{Binding CpuHistory}" Unit="%" MinimumScale="100"
+                             LineBrush="{StaticResource AccentGlowBrush}" />
+              </DockPanel>
+            </Border>
+            <Border Grid.Column="2" Classes="card" Background="{StaticResource BgDarkBrush}" Height="110">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="RAM %" Classes="label" />
+                <c:Sparkline Values="{Binding RamHistory}" Unit="%" MinimumScale="100"
+                             LineBrush="{StaticResource PurpleBrush}" />
+              </DockPanel>
+            </Border>
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- NAS -->
+      <ScrollViewer IsVisible="{Binding IsNasPage}">
+        <StackPanel Margin="0,44,0,0" DataContext="{Binding Nas}" x:DataType="vm:NasViewModel">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="NAS" Classes="h1" />
+            <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center"
+                       Foreground="{StaticResource MutedBrush}" FontSize="12" />
+          </StackPanel>
+
+          <Grid ColumnDefinitions="Auto,Auto,*" Margin="0,12,0,0">
+            <c:DonutGauge Grid.Column="0" Width="150" Height="180" Title="NAS CPU" Unit="%"
+                          Value="{Binding Cpu}" ArcBrush="{StaticResource AccentGlowBrush}" />
+            <c:DonutGauge Grid.Column="1" Width="150" Height="180" Title="NAS TEMP" Unit="°C"
+                          Value="{Binding Temp}" ArcBrush="{StaticResource WarnBrush}" />
+            <StackPanel Grid.Column="2" Margin="20,8,0,0" Spacing="6">
+              <TextBlock Text="{Binding LoadText}" Classes="value" FontSize="15" />
+              <TextBlock Text="{Binding NetText}" Foreground="LightSkyBlue" FontSize="14" />
+              <TextBlock Text="{Binding Memory, StringFormat='Bellek: {0}'}" Classes="value" />
+              <TextBlock Text="{Binding Uptime, StringFormat='Çalışma süresi: {0}'}" Classes="value" />
+              <Border Classes="card" Background="{StaticResource BgDarkBrush}" Height="72" Margin="0,6,0,0">
+                <c:Sparkline Values="{Binding NetHistory}" Unit=" Mbps"
+                             LineBrush="{StaticResource TealBrush}" />
+              </Border>
+            </StackPanel>
+          </Grid>
+
+          <TextBlock Classes="section" Foreground="Gray" Text="DEPOLAMA HAVUZLARI" />
+          <ItemsControl ItemsSource="{Binding Pools}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PoolRow">
+                <Border Classes="card" Width="230" Margin="0,0,10,10">
+                  <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="White" />
+                      <TextBlock Grid.Column="1" Text="{Binding UsedPercent, StringFormat='{}{0}%'}"
+                                 Classes="value" />
+                    </Grid>
+                    <ProgressBar Value="{Binding UsedPercent}" Maximum="100" Height="10"
+                                 Foreground="{StaticResource AccentBrush}" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <TextBlock Classes="section" Foreground="Salmon"
+                     Text="{Binding AlertCount, StringFormat='SİSTEM UYARILARI ({0})'}" />
+          <TextBlock Text="✓ Aktif uyarı yok." Foreground="{StaticResource OkBrush}" FontSize="12"
+                     IsVisible="{Binding !HasAlerts}" />
+          <ItemsControl ItemsSource="{Binding Alerts}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:AlertRow">
+                <Border Background="#281419" CornerRadius="4" Padding="10,8" Margin="0,0,0,4">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Text="{Binding Level}" Foreground="Salmon" FontWeight="Bold"
+                               FontSize="11" Width="80" />
+                    <TextBlock Text="{Binding Text}" Classes="value" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <TextBlock Classes="section" Foreground="MediumSeaGreen" Text="SERVİSLER" />
+          <ItemsControl ItemsSource="{Binding Services}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ServiceRow">
+                <Border Background="#16161E" CornerRadius="4" Padding="10,6" Margin="0,0,8,8" Width="200">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding Name}" Foreground="White" FontSize="12" />
+                    <Ellipse Grid.Column="1" Width="9" Height="9" VerticalAlignment="Center"
+                             Fill="{Binding Running, Converter={x:Static c:BoolBrush.OkBad}}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- NAS APPS -->
+      <DockPanel IsVisible="{Binding IsAppsPage}" Margin="0,44,0,0">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12">
+          <TextBlock Text="NAS APPS" Classes="h1" />
+          <Button Classes="action" Content="Listeyi Tazele" IsEnabled="{Binding CanCommand}"
+                  Command="{Binding Apps.RefreshCommand}" />
+        </StackPanel>
+        <ScrollViewer Margin="0,12,0,0">
+          <ItemsControl ItemsSource="{Binding Apps.Apps}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:AppRow">
+                <Border Classes="card" Margin="0,0,0,6">
+                  <Grid ColumnDefinitions="10,*,120,Auto">
+                    <Ellipse Width="9" Height="9" VerticalAlignment="Center"
+                             Fill="{Binding Running, Converter={x:Static c:BoolBrush.OkGrey}}" />
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="White"
+                               FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0" />
+                    <TextBlock Grid.Column="2" Text="{Binding State}" VerticalAlignment="Center"
+                               Foreground="{Binding Running, Converter={x:Static c:BoolBrush.OkSalmon}}" />
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
+                      <Button Classes="action go" Content="▶ BAŞLAT" MinWidth="96"
+                              Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).Apps.StartCommand}"
+                              CommandParameter="{Binding}" />
+                      <Button Classes="action danger" Content="■ DURDUR" MinWidth="96"
+                              Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).Apps.StopCommand}"
+                              CommandParameter="{Binding}" />
+                      <Button Classes="action" Content="↺ YENİDEN" MinWidth="96"
+                              Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).Apps.RestartCommand}"
+                              CommandParameter="{Binding}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+
+      <!-- HIZLI İŞLEMLER -->
+      <ScrollViewer IsVisible="{Binding IsQuickPage}">
+        <StackPanel Margin="0,44,0,0" Spacing="10">
+          <TextBlock Text="HIZLI İŞLEMLER" Classes="h1" />
+
+          <TextBlock Classes="section" Foreground="Gray" Text="LCD" />
+          <Border Classes="card" Background="{StaticResource BgDarkBrush}">
+            <StackPanel Spacing="8" DataContext="{Binding Quick}" x:DataType="vm:QuickActionsViewModel">
+              <TextBlock Text="{Binding SerialPort, StringFormat='Port: {0}'}" Classes="label" />
+              <Border Background="#0A1A0A" CornerRadius="4" Padding="12,8">
+                <StackPanel>
+                  <TextBlock Text="{Binding LcdLine0}" FontFamily="monospace" FontSize="17"
+                             Foreground="{StaticResource OkBrush}" />
+                  <TextBlock Text="{Binding LcdLine1}" FontFamily="monospace" FontSize="17"
+                             Foreground="{StaticResource OkBrush}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Classes="action go" Content="LCD AÇ" IsEnabled="{Binding CanCommand}"
+                    Command="{Binding Quick.LcdOnCommand}" />
+            <Button Classes="action" Content="LCD KAPAT" IsEnabled="{Binding CanCommand}"
+                    Command="{Binding Quick.LcdOffCommand}" />
+            <Button Classes="action" Content="Listeleri Tazele" IsEnabled="{Binding CanCommand}"
+                    Command="{Binding Quick.RefreshCatalogCommand}" />
+          </StackPanel>
+
+          <TextBlock Classes="section" Foreground="Salmon" Text="NAS GÜÇ" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Classes="action" Content="↻  YENİDEN BAŞLAT" IsEnabled="{Binding CanCommand}"
+                    Command="{Binding Quick.NasRebootCommand}" />
+            <Button Classes="action danger" Content="⏻  KAPAT" IsEnabled="{Binding CanCommand}"
+                    Command="{Binding Quick.NasShutdownCommand}" />
+          </StackPanel>
+          <TextBlock Classes="label" Text="Her iki komut da onay ister." />
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- AYARLAR -->
+      <ScrollViewer IsVisible="{Binding IsSettingsPage}">
+        <StackPanel Margin="0,44,0,0" MaxWidth="620" HorizontalAlignment="Left"
+                    DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
+          <TextBlock Text="AYARLAR" Classes="h1" />
+
+          <TextBlock Classes="section" Foreground="#648CC8" Text="— TrueNAS Bağlantısı —" />
+          <TextBlock Text="IP adresi" Classes="label" />
+          <TextBox Text="{Binding TruenasIp}" Width="280" HorizontalAlignment="Left" />
+          <TextBlock Text="API anahtarı (yalnızca yeni değer yazılır)" Classes="label" Margin="0,10,0,0" />
+          <TextBox Text="{Binding ApiKeyInput}" PasswordChar="●" Width="440" HorizontalAlignment="Left" />
+          <TextBlock Text="{Binding KeyStatusText}" Classes="label" Margin="0,4,0,0" TextWrapping="Wrap" />
+
+          <TextBlock Classes="section" Foreground="#648CC8" Text="— Arduino —" />
+          <CheckBox Content="Portu otomatik algıla" IsChecked="{Binding AutoDetectPort}" />
+          <TextBlock Text="Seri port" Classes="label" Margin="0,6,0,0" />
+          <TextBox Text="{Binding ArduinoPort}" Width="440" HorizontalAlignment="Left"
+                   IsEnabled="{Binding !AutoDetectPort}" />
+          <TextBlock Text="Baud" Classes="label" Margin="0,10,0,0" />
+          <TextBox Text="{Binding Baud}" Width="140" HorizontalAlignment="Left" />
+
+          <TextBlock Classes="section" Foreground="#648CC8" Text="— Aralıklar (ms) —" />
+          <Grid ColumnDefinitions="Auto,12,Auto,12,Auto,12,Auto" RowDefinitions="Auto,Auto">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="LCD" Classes="label" />
+            <TextBlock Grid.Row="0" Grid.Column="2" Text="PC" Classes="label" />
+            <TextBlock Grid.Row="0" Grid.Column="4" Text="NAS" Classes="label" />
+            <TextBlock Grid.Row="0" Grid.Column="6" Text="Config yazma" Classes="label" />
+            <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding LcdIntervalMs}" Width="90" />
+            <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding PcIntervalMs}" Width="90" />
+            <TextBox Grid.Row="1" Grid.Column="4" Text="{Binding NasIntervalMs}" Width="90" />
+            <TextBox Grid.Row="1" Grid.Column="6" Text="{Binding FlushIntervalMs}" Width="110" />
+          </Grid>
+          <TextBlock Classes="label" Margin="0,6,0,0"
+                     Text="Aralık değişiklikleri servis yeniden başlatılınca etkin olur." />
+
+          <TextBlock Classes="section" Foreground="#648CC8" Text="— Modüller —" />
+          <CheckBox Content="NAS izleme aktif" IsChecked="{Binding EnableNasModule}" />
+          <CheckBox Content="Arduino senkronizasyon" IsChecked="{Binding EnableArduinoModule}" />
+          <CheckBox Content="Hızlı eylemler aktif" IsChecked="{Binding EnableShortcutsModule}" />
+          <CheckBox Content="NAS uyarılarını bildir (masaüstü bildirimi)"
+                    IsChecked="{Binding NotifyOnNasAlerts}" />
+
+          <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,18,0,20">
+            <Button Classes="action primary" Content="KAYDET" Command="{Binding SaveCommand}" />
+            <Button Classes="action" Content="Diskten Yeniden Oku" Command="{Binding ReloadCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+
+    </Grid>
+  </DockPanel>
+</Window>
