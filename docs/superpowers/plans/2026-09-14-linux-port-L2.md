@@ -253,4 +253,44 @@ protokolü tablosu), `HANDOFF.md` (L2 devri), `TODO.md`.
 
 ## Uygulama sonrası: plandan SAPMALAR (dürüst kayıt)
 
-> Bu bölüm uygulama bitince doldurulur.
+**S-1 — Ekran görüntüsü headless değil, canlı pencereden alındı.**
+Plan `RenderTargetBitmap` diyordu ve o kaldı, ama ilk deneme `Avalonia.Headless`
+paketini gerektirdi. Sevk edilen uygulamaya yalnızca teşhis için bir paket eklemek
+yerine, uygulama **normal açılıyor**, beş saniye canlı veri bekliyor, sonra pencereyi
+yazıp çıkıyor. Yan etkisi iyi oldu: görüntülerde **gerçek** NAS verisi var, uydurma
+bir demo kare değil.
+
+**S-2 — `--page` eklendi (planda yoktu).**
+Tek bir sayfanın görüntüsü "NAS Apps listeliyor mu" sorusunu cevaplamıyordu. Bayrak
+teşhis amaçlı, üretim davranışını değiştirmiyor.
+
+**S-3 — Kenar çubuğu 200 değil 230 px.**
+"HIZLI İŞLEMLER" 200 px'e sığmıyordu (ilk ekran görüntüsünde kesildiği görüldü).
+Ayrıca `RadioButton`'ın kendi yuvarlak işareti gizlenip yerine WinForms'taki 4 px'lik
+vurgu şeridi konuldu ve seçim `Page`'e bağlandı — hardcoded `IsChecked` sayfayı başka
+bir yerden değiştirince yanlış öğeyi gösteriyordu.
+
+**S-4 — `NasCoordinator.AppActionAsync` eklendi.**
+Sınıfta yalnızca `ToggleAppAsync(index)` vardı (encoder için). Arayüzün ayrı
+START/STOP/RESTART düğmeleri var. `ToggleAppAsync` artık yeni metoda düşüyor: iki giriş
+yolu, tek kod.
+
+**S-5 — Task 8'in bir kanıtı alınamadı: tepsi ikonu.**
+AppIndicator uzantısı kuruluydu ama **kapalıydı**. Açıldı, ama Wayland'de oturum
+yeniden açılana kadar `org.kde.StatusNotifierWatcher` sahipsiz kalıyor. Uygulamanın
+uzantısız da sorunsuz çalıştığı doğrulandı; **ikon görülmedi**. `install-linux.sh`
+artık uzantının kurulu olmasına değil, watcher'ın gerçekten **sahibi olup olmadığına**
+bakıyor — "kurulu" ile "çalışıyor" aynı şey değil.
+
+**S-6 — Kapsam büyüdü: iki platformlu yayın (planda yoktu).**
+Uygulama sırasında bağlayıcı yeni bir gereksinim geldi: depoyu gören biri hangi
+platformdaysa onun paketini indirebilmeli. `installer/pack-linux.sh` (tar.gz + .deb),
+`.github/workflows/release.yml` ve `install-linux.sh`'ın iki modlu hale gelmesi bu
+yüzden. `.deb` "zor olursa atla" denmişti; `dpkg-deb` ile sorunsuz çıktı, atlanmadı.
+
+**S-7 — Bellek turunda plan dışı bir bulgu, kasten DÜZELTİLMEDİ.**
+`dotnet-counters` saniyede 2 `TimeoutException` + 2 `TaskCanceledException` gösterdi.
+Kaynağı `SerialLink.ReadTimeoutMs = 500` — Arduino sessizken senkron okuma her yarım
+saniyede zaman aşımına düşüyor, kodda bunun normal olduğu zaten yazılı. Bellek sorunu
+değil. Zaman aşımını büyütmek ucuz bir kazanç olurdu ama seri okuma modeline dokunmak
+2026-09-04 regresyon sınıfına girer; HANDOFF'a yazıldı, koda dokunulmadı.

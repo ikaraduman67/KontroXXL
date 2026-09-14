@@ -57,15 +57,67 @@
 - [ ] **`loginctl enable-linger`** yapılmadı (sudo ister): oturum kapanınca servis durur.
 - [ ] **Uzun süreli bellek**: 4 saatte 48 MB → 89 MB. Günlerce sonra tekrar bakılmalı.
 
-## 🎯 SIRADAKI — Faz L2 (öneri)
-- [ ] **L1.5 (küçük):** linger, gerçek uyku kilidi (`Inhibit()`), bellek eğrisi, encoder'ın
-  fiziksel doğrulaması.
-- [ ] **Alarm bildirimi:** `notify-send` ucu. `AlertNotificationPolicy` zaten Core'da ve
-  platformdan bağımsız; yalnızca gösterim ucu yazılacak. GUI'den bağımsız, bugün değerli.
-- [ ] **Avalonia dashboard:** `MainForm`'un 1503 satırı taşınmaz, yeniden yazılır; veri
-  akışı zaten `Shared`'da. **Açık tasarım kararı:** iki süreç aynı seri portu açamaz —
-  GUI porta dokunmamalı, LCD'nin sahibi servis kalmalı. Detay `HANDOFF.md`.
-- [ ] **Velopack Linux'a taşınmasın** (öneri): kurulum zaten tek komut ve sudo'suz.
+## 🐧 FAZ L1.5 + L2 (2026-09-14, TAMAMLANDI)
+
+- [x] **NAS alarm bildirimi:** `notify-send` ucu (`DesktopNotifier`). Karar mantığı
+  değişmedi — `AlertNotificationPolicy` Core'da. `NotifyOnNasAlerts` iki platformda da
+  aynı anlamda. Kanıt: `--notify-test`, bildirim sunucusu id döndürdü.
+- [x] **Gerçek uyku kilidi (D-L6'nın borcu):** `systemd-inhibit --mode=delay` ile
+  gecikme kilidi. Sıra garantili: config → veda → **sonra** kilidi bırak. `gdbus`
+  satırının çözümü Core'a taşındı (`PrepareForSleepParser`, 10 test) — eski
+  `Contains("true")` satırın tamamına bakıyordu. Kanıt: `systemd-inhibit --list`.
+- [x] **Bellek: GC, sızıntı değil.** 21,5 dk × 30 sn örnekleme + `dotnet-counters`.
+  `RssAnon` 34–59 MB testere dişi, gen2 yığını 16,3 → 2,5 MB. L1'deki "48 → 89 MB"
+  eğrisinin büyük kısmı **dosya destekli** mmap sayfalarıydı (self-contained, 79
+  derleme). Düzeltilecek bir şey bulunmadı; doğru metrik `VmRSS` değil `RssAnon`.
+- [x] **Kurulum betiği linger'ı denemiyor:** durumu okuyup tek satırlık talimatı basıyor.
+- [x] **Avalonia panosu** (`src/KontroXXL.Desktop`, net10.0, Avalonia 11.3.22,
+  CommunityToolkit.Mvvm 8.4.2). Tepsi ikonu + beş sayfa (PC / NAS / NAS Apps / Hızlı
+  işlemler / Ayarlar). `MainForm` taşınmadı, **yeniden yazıldı**; yerleşim
+  `Grid`/`DockPanel`, mutlak konum yok, min 1000×680.
+- [x] **IPC:** servise soket sunucusu (`$XDG_RUNTIME_DIR/kontroxxl.sock`, 0600),
+  protokol tipleri Core'da ve **19 test**. Arayüz seri porta da `config.json`'a da
+  **dokunmuyor** — iki yazıcı olsa servisin 30 sn'lik flush'ı kullanıcının kaydettiğini
+  geri alırdı. Servis dinlemiyorken arayüz çökmüyor, "servis çalışmıyor" gösteriyor.
+- [x] **Ayarlar:** yalnızca **düzenlenen** alan gönderilir, gelen kare yalnızca
+  **dokunulmamış** alanı tazeler. API anahtarı yalnızca yazılır, hiç okunmaz; yazma
+  yolu `--set-api-key` ile aynı.
+- [x] **Kurulum:** Desktop de `~/.local/opt/KontroXXL`'e, `kontroxxl.desktop` ve
+  `~/.config/autostart/` girdisi. Gerçekten koşturuldu, arayüz açıldı ve soketten
+  **canlı** veri aldı (servis log'unda 12 kez `IPC: arayuz baglandi`).
+- [x] **Ekran görüntüleri:** `docs/images/linux-dashboard.png`, `linux-nas.png`,
+  `linux-apps.png` — canlı veriyle. Bu makinede ekran görüntüsü aracı **yok**, bu yüzden
+  uygulamanın kendi `RenderTargetBitmap` çizimi kullanıldı (`--screenshot`).
+  Kompozitör yakalaması değil: pencere dekorasyonu ve tepsi görünmüyor.
+- [x] **Testler:** **468 yeşil** (421 Core + 38 Desktop + 9 Linux), Release 0 uyarı.
+
+## 📦 YAYIN — tek etiket, iki platform (2026-09-14)
+
+- [x] **`.github/workflows/release.yml`:** `v*` etiketinde `linux` (tar.gz + .deb) ve
+  `windows` (Velopack Setup.exe) işleri, ikisi de **tek** GitHub Release'e.
+- [x] **`installer/pack-linux.sh`:** self-contained yayın → `KontroXXL-<ver>-linux-x64.tar.gz`
+  (içinde `install-linux.sh`/`uninstall-linux.sh`) + `kontroxxl_<ver>_amd64.deb`
+  (`/opt/kontroxxl`, birim `/usr/lib/systemd/user/`).
+- [x] **`install-linux.sh` iki modlu:** yanında hazır `bin/` varsa kopyalar (SDK
+  gerekmez), yoksa kaynaktan derler.
+- [x] **Windows zinciri korundu:** `publish.ps1` + `pack.ps1` aynen; `draft`/`prerelease`
+  **false** ve paketlemeden önce `vpk download github` — yoksa Velopack delta zinciri kırılır.
+- [x] **Sürüm tek kaynaktan:** `Directory.Build.props`. Servisin `hello` mesajı ve
+  panonun üst şeridi aynı değeri gösteriyor. Etiket uyuşmazsa iş akışı **düşer**.
+- [x] **Yerelde doğrulandı:** tar.gz **dotnet PATH'te yokken** kuruldu ve servis
+  gerçek donanımı sürdü; `dpkg-deb -c` içerik doğrulandı; `dotnet publish -r win-x64`
+  Linux'ta gerçek bir PE32+ exe üretti.
+- [ ] **`vpk pack` ve iş akışının kendisi CI'da doğrulanacak** — burada koşturulamaz.
+
+### Faz L1.5 + L2'de DOĞRULANMAYANLAR
+- [ ] **Tepsi ikonu** — AppIndicator uzantısı kuruluydu ama **kapalıydı**; açıldı, ancak
+  Wayland'de oturum yeniden açılana kadar devreye girmiyor. İkon **görülmedi**.
+- [ ] **Bildirimin ekranda görünmesi** — sunucu kabul etti (id döndü), balon görülmedi.
+- [ ] **Uyku/uyanma** — kilit alındı ve listede görünüyor, makine **uyutulmadı**.
+- [ ] **Encoder / ses** — Faz L1'den devreden borç, hâlâ açık.
+- [ ] **NAS güç ve uygulama başlat/durdur** — arayüzden de soketten de denenmedi.
+- [ ] **`KontroXXL_WinApp` çalışma zamanı** — çapraz yayınlanıyor, Windows'ta çalıştırılmadı.
+- [ ] **`.deb` kurulumu** — üretildi, `apt install` ile denenmedi.
 
 ---
 
@@ -84,6 +136,7 @@
 **Teknik Not (Linux, güncel ana bilgisayar):** `KontroXXL.Linux` `net10.0` hedefler ve
 self-contained `linux-x64` olarak `~/.local/opt/KontroXXL`'e yayınlanır. Core/Shared
 `net8.0` kaldığı için o testler `DOTNET_ROLL_FORWARD=Major` ile koşar (makinede .NET 8
-runtime yok). Log `~/.local/state/KontroXXL/app.log`. Test: **401 yeşil**.
+runtime yok). Log `~/.local/state/KontroXXL/app.log`. Test: **468 yeşil**.
+Masaüstü panosu `src/KontroXXL.Desktop` (Avalonia 11), servise soketle bağlanır.
 
 **Faz 4 planı:** `PLAN-faz4.md` (öncelikler, Avalonia vs WinForms karar analizi, release akışı).

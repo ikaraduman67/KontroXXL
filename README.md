@@ -3,10 +3,11 @@
 Live PC and TrueNAS telemetry on a physical 16×2 I²C character LCD, with the rotary
 encoder next to that LCD acting as a remote control for the NAS.
 
-Two hosts, one brain: a **Windows tray application** (the original) and a **headless
-Linux service** (Phase L1). Both drive the same firmware over the same frozen serial
-protocol and share the same formatting, menu state machine and alert policy — the
-logic lives in `KontroXXL.Core` and `KontroXXL.Shared`, not in either front end.
+Two hosts, one brain: a **Windows tray application** (the original) and, on Linux, a
+**headless service** (Phase L1) with an **Avalonia desktop app** beside it (Phase L2).
+All of them drive the same firmware over the same frozen serial protocol and share the
+same formatting, menu state machine and alert policy — the logic lives in
+`KontroXXL.Core` and `KontroXXL.Shared`, not in any front end.
 
 Nothing is displayed on the PC unless you ask for it: the app lives in the system
 tray, talks to an ATmega328 over USB serial, and keeps the little screen on your desk
@@ -14,8 +15,61 @@ updated with CPU load, GPU temperature, RAM, network throughput, NAS pool usage 
 alerts. Click the encoder and the same screen becomes a menu — start or stop a TrueNAS
 app, look at pool capacity, run a shortcut on the PC, or reboot/shut down the NAS.
 
-**Status:** v2.2.2, in use. 401 unit tests (392 Core + 9 Linux), no hardware required
-to run them. The Windows machine has been retired; the Linux service is what runs today.
+**Status:** v2.2.2, in use. 468 unit tests (421 Core + 38 Desktop + 9 Linux), no
+hardware required to run them. The Windows machine has been retired; the Linux service
+is what runs today, and every release ships for both platforms.
+
+---
+
+## Installing
+
+Grab the latest [release](https://github.com/delibo74/KontroXXL/releases). Each one
+carries both platforms.
+
+### Windows
+
+Download **`KontroXXL-win-Setup.exe`** and run it. The installer pulls the .NET 8
+Desktop runtime itself if the machine does not have it. Updates arrive in-app through
+Velopack (tray → *Güncellemeleri Denetle*).
+
+### Linux (x64)
+
+Download **`KontroXXL-<version>-linux-x64.tar.gz`**, unpack it and run the installer.
+No `sudo`, no .NET needed — the package carries its own runtime.
+
+```bash
+tar xzf KontroXXL-<version>-linux-x64.tar.gz
+cd KontroXXL-<version>-linux-x64
+./install-linux.sh
+```
+
+It publishes into `~/.local/opt/KontroXXL`, registers a **systemd user service**
+(`kontroxxl.service`, enabled and started), adds a desktop entry and starts the tray
+icon at login. Then:
+
+```bash
+systemctl --user status kontroxxl                        # is the service up
+~/.local/opt/KontroXXL/KontroXXL.Linux --set-api-key     # your TrueNAS key
+~/.local/opt/KontroXXL/KontroXXL.Desktop                 # open the dashboard
+```
+
+Debian and Ubuntu can use the `.deb` instead. It installs to `/opt/kontroxxl` and
+ships the unit at `/usr/lib/systemd/user/kontroxxl.service`; **enabling it is yours
+to do**, because a package script cannot reliably enable a user unit:
+
+```bash
+sudo apt install ./kontroxxl_<version>_amd64.deb
+systemctl --user enable --now kontroxxl
+```
+
+Two things worth knowing up front. A user service **stops when you log out** — `sudo
+loginctl enable-linger $USER` keeps it running without a session. And the tray icon
+needs an AppIndicator extension on GNOME (see *The desktop app* below); without it the
+window still works, only the tray icon is missing.
+
+Building from a clone instead: `installer/install-linux.sh` from the repository root
+does the same thing, compiling as it goes. `installer/pack-linux.sh` builds the
+release artifacts.
 
 ---
 
@@ -185,12 +239,13 @@ installer package and the Settings → *About* line both read it.
 
 ---
 
-## Running on Linux (Phase L1)
+## Running on Linux
 
-The Linux side is a **headless systemd user service**. There is no window and no tray
-icon: it opens the serial port, drives the LCD and answers the encoder. Everything the
-Windows tray did with four timers is done here by five hosted services (PC telemetry,
-NAS poll, LCD render + serial, config flush, sleep watcher).
+The Linux side is a **headless systemd user service** plus a **separate desktop app**.
+The service opens the serial port, drives the LCD and answers the encoder; everything
+the Windows tray did with four timers is done here by six hosted services (PC
+telemetry, NAS poll, LCD render + serial, config flush, sleep watcher, IPC server).
+The desktop app is optional — the LCD works whether or not anything is watching.
 
 ```bash
 installer/install-linux.sh                 # publish + enable + start
@@ -276,9 +331,18 @@ numbering closes up — `1. NAS APPS`, `2. NAS POOLS`, `3. NAS POWER`.
 `SIGTERM`/`SIGINT` (so `systemctl --user stop`, logout, reboot) flushes the config,
 writes `BYE BYE` to the LCD, sends `OFF` and releases the port. Sleep and wake are
 picked up from `org.freedesktop.login1`'s `PrepareForSleep` signal, watched through
-`gdbus monitor` rather than a D-Bus library dependency. That is a *listener*, not an
-inhibitor lock: the machine may suspend before the goodbye lands. It is harmless —
-the firmware's own 20-second watchdog fades the backlight when serial traffic stops.
+`gdbus monitor` rather than a D-Bus library dependency.
+
+Since Phase L1.5 the service also **holds a delay inhibitor** (`systemd-inhibit
+--what=sleep --mode=delay`), so the order is guaranteed: flush the config, write the
+goodbye, *then* release the lock and let the machine suspend. Without
+`systemd-inhibit` on `PATH` it degrades to the Phase L1 behaviour — the goodbye is
+attempted but not guaranteed, which is harmless because the firmware's own 20-second
+watchdog fades the backlight when serial traffic stops.
+
+New NAS alerts also raise a **desktop notification** through `notify-send`
+(`AlertNotificationPolicy` decides, exactly as on Windows; `NotifyOnNasAlerts` turns
+it off). Check the wiring with `KontroXXL.Linux --notify-test`.
 
 ### Diagnostics
 
@@ -289,6 +353,71 @@ the firmware's own 20-second watchdog fades the backlight when serial traffic st
 
 Both are off unless the variable is set.
 
+
+## The desktop app (Phase L2)
+
+![The PC page](docs/images/linux-dashboard.png)
+
+`KontroXXL.Desktop` is an Avalonia 11 application: a tray icon and a resizable window
+with five pages — **PC** (CPU/RAM/GPU gauges, CPU clock, network, small history
+charts), **NAS** ([pools, alerts, services, uptime](docs/images/linux-nas.png)),
+**[NAS Apps](docs/images/linux-apps.png)** (list, start, stop, restart), **Quick
+actions** (NAS power, LCD backlight, refresh) and **Settings**.
+
+It is a rewrite, not a port. `MainForm`'s 1503 lines are full of absolute `Location`
+values and hand-drawn WinForms controls; what carried over is the visual language, laid
+out in `Grid`/`DockPanel` so the window actually stretches (minimum 1000×680).
+
+### It never touches the serial port
+
+Two processes cannot own one serial port, and two writers cannot own one
+`config.json`. So the app opens neither. It connects to the service over a **Unix
+domain socket** at `$XDG_RUNTIME_DIR/kontroxxl.sock` (mode `0600`, no network socket)
+and speaks a JSON line protocol — one object per line, UTF-8, defined and unit-tested
+in `KontroXXL.Core/Ipc`.
+
+| Direction | `t` | Meaning |
+|---|---|---|
+| server → client | `hello` | protocol version, service version |
+| server → client | `state` | full snapshot: PC, NAS, the LCD's current two lines, config |
+| server → client | `ack` | result of a command |
+| client → server | `cmd` | `catalog.refresh`, `app.start/stop/restart`, `nas.power`, `lcd.on/off`, `config.reload`, `config.set`, `config.setApiKey` |
+
+A snapshot is pushed on connect and then once a second. Malformed lines and unknown
+message types are skipped rather than fatal, in both directions, so an older UI can
+talk to a newer service.
+
+With no service listening the window still opens, keeps the last state it saw, says so
+and disables every command. Watch it yourself:
+
+```bash
+socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/kontroxxl.sock
+```
+
+### Settings
+
+The app never writes `config.json`; it sends `config.set` with **only the fields you
+edited**, and an arriving snapshot refreshes **only the fields you have not touched**.
+Neither side overwrites the other mid-edit, and the service stays the single writer.
+The API key is write-only: the service reports whether one exists, never what it is,
+and a new key walks the same policy and secret store as `--set-api-key`.
+
+### The tray icon needs an extension on GNOME
+
+Avalonia's `TrayIcon` registers with `org.kde.StatusNotifierWatcher`, which GNOME does
+not provide on its own. Install and enable an AppIndicator extension:
+
+```bash
+gnome-extensions enable ubuntu-appindicators@ubuntu.com
+```
+
+On Wayland a newly enabled extension only takes effect after you log out and back in.
+`install-linux.sh` asks the session bus whether the watcher actually has an owner and
+prints this line if it does not. Without it the app runs fine — window, dashboard,
+commands, notifications — you just launch it from the applications menu instead of a
+tray icon.
+
+---
 
 ## Configuration
 
@@ -319,14 +448,17 @@ so hand edits made on a running app are reverted a few seconds later. Close, edi
 
 | Path | Contents |
 |---|---|
-| `src/KontroXXL.Core` | Platform-independent logic with **no package dependencies at all** — LCD formatting and painting, menu state machine and layout, telemetry parsers, serial port resolution, logging, config paths, policies |
+| `src/KontroXXL.Core` | Platform-independent logic with **no package dependencies at all** — LCD formatting and painting, menu state machine and layout, telemetry parsers, serial port resolution, logging, config paths, policies, the IPC protocol |
 | `src/KontroXXL.Shared` | Platform-independent but *dependent* code that Core may not take: `AppConfig` (Newtonsoft), `SerialLink` (System.IO.Ports), `TruenasClient` (HTTP). `net8.0;net10.0`, used by both front ends |
 | `src/KontroXXL_WinApp` | WinForms UI, tray icon and Windows hardware access |
-| `src/KontroXXL.Linux` | Headless service: hosted services, `/proc` and `/sys` readers, secret store, systemd integration |
-| `tests/KontroXXL.Core.Tests` | xUnit, 392 tests, no hardware needed |
+| `src/KontroXXL.Linux` | Headless service: hosted services, `/proc` and `/sys` readers, secret store, systemd integration, the socket server |
+| `src/KontroXXL.Desktop` | Avalonia 11 dashboard and tray icon; talks to the service over the socket, never to the hardware |
+| `tests/KontroXXL.Core.Tests` | xUnit, 421 tests, no hardware needed |
+| `tests/KontroXXL.Desktop.Tests` | xUnit, 38 ViewModel tests, no display needed |
 | `tests/KontroXXL.Linux.Tests` | xUnit, 9 tests for the Linux-specific parts |
 | `firmware/arduino_kontrol` | ATmega328 firmware (`.ino`) |
-| `installer/` | `publish.ps1` + `pack.ps1` (Windows, Velopack) · `install-linux.sh` + `uninstall-linux.sh` (systemd user service) |
+| `installer/` | `publish.ps1` + `pack.ps1` (Windows, Velopack) · `install-linux.sh` + `uninstall-linux.sh` (systemd user service) · `pack-linux.sh` (tar.gz + .deb) |
+| `.github/workflows/release.yml` | One tag, one release, both platforms' artifacts |
 | `docs/` | Release notes, specs and phase plans |
 
 ### Layering rule
@@ -334,7 +466,9 @@ so hand edits made on a running app are reverted a few seconds later. Close, edi
 `KontroXXL.Core` may not reference `System.Windows.Forms`, `System.IO.Ports`,
 `System.Management`, `Microsoft.Win32.Registry`, `AudioSwitcher.*` or `Avalonia`.
 Code that is platform-independent but needs one of those (or Newtonsoft) goes to
-`KontroXXL.Shared` instead — never copied into a front end.
+`KontroXXL.Shared` instead — never copied into a front end. The IPC message types are
+in Core deliberately: both ends of the socket must agree on them, and `System.Text.Json`
+is part of the shared framework rather than a package.
 The rule is enforced by `ArchitectureTests`; because it matches on prefixes, sub-assemblies
 such as `AudioSwitcher.AudioApi.CoreAudio` and `Avalonia.Controls`/`Avalonia.Base` are
 caught too.
@@ -345,5 +479,6 @@ caught too.
 
 `DOCS.md` covers the architecture, the startup sequence, the LCD protocol internals and
 troubleshooting; `HANDOFF.md` is the current state of play; `TODO.md` is the open work
-list; `docs/superpowers/plans/2026-09-14-linux-port-L1.md` is the Linux port plan. Both of those, along with the specs and
-phase plans under `docs/superpowers/`, are written in Turkish.
+list; `docs/superpowers/plans/2026-09-14-linux-port-L1.md` and `…-L2.md` are the Linux port
+plans. All of those, along with the specs and phase plans under `docs/superpowers/`,
+are written in Turkish.
