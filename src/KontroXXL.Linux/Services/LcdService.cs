@@ -76,6 +76,45 @@ public sealed class LcdService : BackgroundService
     DateTime _lastHeartbeat = DateTime.Now;
     int _volumePercent;
 
+    // --- Disari acilan anlik durum (Faz L2, IPC icin) -------------------------
+    // TEK YAZICI bu servisin dongusudur; IPC sunucusu yalnizca OKUR. volatile
+    // yeterli, kilit gerekmez: A7'nin tek sahip kurali bozulmuyor, cunku disaridan
+    // yazan yok. Okuyan tutarsiz bir cift satir gorebilir (L0 yeni, L1 eski) — bu
+    // 200 ms'lik bir ekranda onemsiz, kilit maliyetine degmez.
+    volatile string _lastLine0 = "";
+    volatile string _lastLine1 = "";
+    volatile bool _backlight = true;
+
+    /// <summary>LCD'nin o an gosterdigi ust satir.</summary>
+    public string CurrentLine0 => _lastLine0;
+
+    /// <summary>LCD'nin o an gosterdigi alt satir.</summary>
+    public string CurrentLine1 => _lastLine1;
+
+    /// <summary>Arka isik bizim bildigimiz kadariyla acik mi.</summary>
+    public bool BacklightOn => _backlight;
+
+    /// <summary>Seri baglanti su anda ayakta mi.</summary>
+    public bool IsSerialConnected => _serial?.IsConnected == true;
+
+    /// <summary>Acik olan seri port yolu; bagli degilse bos.</summary>
+    public string CurrentPort => _serial?.CurrentPort ?? "";
+
+    /// <summary>
+    /// Arka isigi acar/kapatir (arayuzdeki "LCD ac/kapa"). Kapaliyken cizim devam
+    /// eder — firmware yalnizca arka isigi sonduruyor, durum kaybolmuyor; yeniden
+    /// acildiginda ekran zaten guncel olur.
+    /// </summary>
+    public void SetBacklight(bool on)
+    {
+        var s = _serial;
+        if (s is null || !s.IsConnected) return;
+
+        Send(on ? "ON" : "OFF");
+        _backlight = on;
+        if (on) { _painter.Reset(); _lastRender = DateTime.MinValue; }
+    }
+
     public LcdService(AppConfig config, AppState state, NasCoordinator nas,
                       LinuxTelemetry telemetry, ShellShortcutRunner shortcuts, ILog log)
     {
@@ -278,6 +317,11 @@ public sealed class LcdService : BackgroundService
 
         var frame = LcdFormatter.Render(_menu, data, ctx, layout);
 
+        // IPC'nin okudugu "ekranda su an ne yaziyor" — cizimin YAN URUNU, ayri bir
+        // hesap degil; yani arayuzde gorulen satirlar LCD'dekiyle ayni koddan gelir.
+        _lastLine0 = frame.Line0;
+        _lastLine1 = frame.Line1;
+
         foreach (string command in _painter.Paint(frame, forced))
             Send(command);
     }
@@ -324,6 +368,7 @@ public sealed class LcdService : BackgroundService
         Send("L0=    BYE BYE!    ");
         Send("L1=  SYSTEM OFF?   ");
         Send("OFF");
+        _backlight = false;
         Thread.Sleep(500);   // baytlar hattan cikana kadar
         _painter.Reset();
     }
@@ -334,6 +379,7 @@ public sealed class LcdService : BackgroundService
         var s = _serial;
         if (s is null || !s.IsConnected) return;
         Send("ON");
+        _backlight = true;
         _painter.Reset();
         _lastRender = DateTime.MinValue;
     }

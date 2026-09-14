@@ -131,7 +131,7 @@ public sealed class NasCoordinator : IDisposable
         finally { Interlocked.Exchange(ref _syncing, 0); }
     }
 
-    /// <summary>LCD'den uygulama baslat/durdur.</summary>
+    /// <summary>LCD'den uygulama baslat/durdur: durumuna gore tersine cevirir.</summary>
     public async Task ToggleAppAsync(int index)
     {
         if (!Enabled) return;
@@ -143,7 +143,22 @@ public sealed class NasCoordinator : IDisposable
         string state = apps[index]["state"]?.ToString() ?? "";
         string action = (state == "RUNNING" || state == "ACTIVE") ? "STOP" : "START";
 
+        await AppActionAsync(name, action);
+    }
+
+    /// <summary>
+    /// Adi verilen uygulamaya acik bir eylem uygular (arayuzun START/STOP/RESTART
+    /// dugmeleri). Encoder'dan gelen <see cref="ToggleAppAsync"/> de buraya duser —
+    /// iki giris yolu icin tek kod.
+    /// </summary>
+    public async Task AppActionAsync(string name, string action)
+    {
+        if (!Enabled || string.IsNullOrEmpty(name)) return;
+
         await _client.AppActionAsync(name, action);
+
+        // NAS durumu hemen degismiyor; bir saniye bekleyip listeyi tazeliyoruz ki
+        // ekranda eski durum yaziyor gibi gorunmesin.
         await Task.Delay(1000);
         await RefreshCatalogAsync();
     }

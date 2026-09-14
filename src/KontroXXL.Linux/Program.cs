@@ -104,6 +104,9 @@ builder.Services.AddSingleton(notifier);
 builder.Services.AddSingleton(inhibitor);
 builder.Services.AddSingleton(new LinuxTelemetry(log));
 builder.Services.AddSingleton(new ShellShortcutRunner(log));
+builder.Services.AddSingleton<ISecretProtector>(secrets);
+builder.Services.AddSingleton<KontroXXL.Linux.Ipc.StateProjector>();
+builder.Services.AddSingleton<KontroXXL.Linux.Ipc.CommandHandler>();
 
 // LcdService hem barindirilan servis hem de uyku izleyicinin bagimliligi:
 // TEK ORNEK olmali, yoksa iki ayri seri baglanti acilir.
@@ -113,6 +116,7 @@ builder.Services.AddHostedService<PcTelemetryService>();
 builder.Services.AddHostedService<NasPollService>();
 builder.Services.AddHostedService<ConfigFlushService>();
 builder.Services.AddHostedService<SleepWatchService>();
+builder.Services.AddHostedService<IpcServerService>();
 
 var host = builder.Build();
 
