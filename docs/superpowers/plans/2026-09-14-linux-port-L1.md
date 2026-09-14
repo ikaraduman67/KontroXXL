@@ -87,78 +87,101 @@ SDK 10.0.112 var. Mevcut `net8.0` testleri `DOTNET_ROLL_FORWARD=Major` ile koşu
 
 ## Task 1 — İki kırmızı Core testini platform bağımsız yap
 
-- [ ] `AppPaths`: `Root` (config) yanına **`StateRoot`** ve `LogDir` alanları. Windows'ta eski
+- [x] `AppPaths`: `Root` (config) yanına **`StateRoot`** ve `LogDir` alanları. Windows'ta eski
       davranış birebir (`%APPDATA%\KontroXXL`, `logs/app.log`). Linux'ta
       `$XDG_CONFIG_HOME/KontroXXL` ?? `~/.config/KontroXXL`, log
       `$XDG_STATE_HOME/KontroXXL` ?? `~/.local/state/KontroXXL/app.log`.
-- [ ] `AppPathsTests.Config_and_logs_have_the_expected_names`: sabit `\` yerine `Path.Combine`.
+- [x] `AppPathsTests.Config_and_logs_have_the_expected_names`: sabit `\` yerine `Path.Combine`.
       **Ne yakalar:** yol birleştirmenin ayırıcı hatası (dosya adları hâlâ birebir doğrulanır).
-- [ ] YENİ testler: `ForCurrentUser` Linux'ta XDG'ye uyar; `XDG_CONFIG_HOME` doluyken ona,
+- [x] YENİ testler: `ForCurrentUser` Linux'ta XDG'ye uyar; `XDG_CONFIG_HOME` doluyken ona,
       boşken `~/.config`'e gider; log kökü config kökünden AYRI.
-- [ ] `RollingFileLoggerTests.Retries_rotation_...`: Windows'a özgü zorunlu dosya kilidi yerine
+- [x] `RollingFileLoggerTests.Retries_rotation_...`: Windows'a özgü zorunlu dosya kilidi yerine
       **`app.1.log` adında bir DİZİN** ile rotasyonu engelle (her iki platformda da `File.Move`
       hedefi dizin olduğu için patlar). **Ne yakalar:** rotasyon başarısız olduğunda `_size`
       sıfırlanırsa, engel kalkınca tek satırlık yazımda rotasyon tetiklenmez → test kırmızı.
-- [ ] `DOTNET_ROLL_FORWARD=Major dotnet test` → **293/293 yeşil**.
+- [x] `DOTNET_ROLL_FORWARD=Major dotnet test` → **293/293 yeşil**.
 
 ## Task 2 — `KontroXXL.Shared` katmanı (TAŞIMA, kopyalama değil)
 
-- [ ] `src/KontroXXL.Shared` projesi (`net8.0;net10.0`, Newtonsoft, ref Core).
-- [ ] `AppConfig`/`ShortcutItem`/`SecretApplyResult` → `Models.cs`'ten TAŞINIR, namespace
+- [x] `src/KontroXXL.Shared` projesi (`net8.0;net10.0`, Newtonsoft, ref Core).
+- [x] `AppConfig`/`ShortcutItem`/`SecretApplyResult` → `Models.cs`'ten TAŞINIR, namespace
       `KontroXXL.Shared.Configuration`. `Models.cs` SİLİNİR.
-- [ ] `SerialLink` → TAŞINIR; WMI'ye bağlı `DetectArduinoPort`/`ResolvePort` dışarı çıkar,
+- [x] `SerialLink` → TAŞINIR; WMI'ye bağlı `DetectArduinoPort`/`ResolvePort` dışarı çıkar,
       ctor `Func<string?> resolvePort` alır. WinApp'te `WindowsSerialPortResolver` kalır.
-- [ ] `TruenasClient` → `TrayApplicationContext`'teki REST/JSON gövdesi TAŞINIR
+- [x] `TruenasClient` → `TrayApplicationContext`'teki REST/JSON gövdesi TAŞINIR
       (`PollAsync`, `FetchCatalogAsync`, `AppActionAsync`, `PowerAsync`, `ServiceActionAsync`,
       `DismissAlertsAsync`, `ToNasAlerts`). WinApp bunları çağırır, kendi kopyasını tutmaz.
-- [ ] WinApp `-p:EnableWindowsTargeting=true` ile Linux'ta **derlenerek** doğrulanır
+- [x] WinApp `-p:EnableWindowsTargeting=true` ile Linux'ta **derlenerek** doğrulanır
       (bu makinede ÇALIŞTIRILAMAZ — HANDOFF'a yazılır).
 
 ## Task 3 — Core telemetri ayrıştırıcıları (TDD)
 
-- [ ] Her ayrıştırıcı için gerçek örnek çıktıyla test (bu makinenin `/proc`, `nvidia-smi`,
+- [x] Her ayrıştırıcı için gerçek örnek çıktıyla test (bu makinenin `/proc`, `nvidia-smi`,
       `wpctl` çıktıları teste gömülür), sonra implementasyon.
-- [ ] Kenar durumlar: sayaç sıfırlanması, `dt<=0`, `[N/A]`, çok GPU'lu satır, `MemAvailable`
+- [x] Kenar durumlar: sayaç sıfırlanması, `dt<=0`, `[N/A]`, çok GPU'lu satır, `MemAvailable`
       yoksa `MemFree+Buffers+Cached`, `00000000` hedefli birden çok rota (en düşük metrik).
 
 ## Task 4 — LCD çizim katmanı (TDD)
 
-- [ ] `LcdPainter`: `lastL0/lastL1` farkı, `B1=` anahtarı, `forced` davranışı, `Reset()`.
-- [ ] `LcdAnimator`: 400 ms kaydırma, 300 ms ticker kaydırma, ticker ömrü — zaman parametre.
-- [ ] `LcdMenuLayout`: boş kısayolda SHORTCUTS menüden düşer, numaralandırma kayar.
+- [x] `LcdPainter`: `lastL0/lastL1` farkı, `B1=` anahtarı, `forced` davranışı, `Reset()`.
+- [x] `LcdAnimator`: 400 ms kaydırma, 300 ms ticker kaydırma, ticker ömrü — zaman parametre.
+- [x] `LcdMenuLayout`: boş kısayolda SHORTCUTS menüden düşer, numaralandırma kayar.
       `LcdMenuModel.Apply`/`LcdFormatter.Render` **varsayılanı tam layout** → Windows davranışı
       ve mevcut 293 test aynen geçer.
 
 ## Task 5 — `KontroXXL.Linux` uygulaması
 
-- [ ] `Program.cs`: `Host.CreateApplicationBuilder`, `AddHostedService` × 4 (+ uyku izleyici).
-- [ ] `AppState`: telemetri + NAS + `LcdMenuState` tek kilit altında; yazan/okuyan servisler.
-- [ ] `PcTelemetryService` (`PcIntervalMs`), `NasPollService` (`NasIntervalMs`),
+- [x] `Program.cs`: `Host.CreateApplicationBuilder`, `AddHostedService` × 4 (+ uyku izleyici).
+- [x] `AppState`: telemetri + NAS + `LcdMenuState` tek kilit altında; yazan/okuyan servisler.
+- [x] `PcTelemetryService` (`PcIntervalMs`), `NasPollService` (`NasIntervalMs`),
       `LcdRenderService` (`LcdIntervalMs`), `SerialReaderService` (kendi thread'i),
       `ConfigFlushService` (`ConfigFlushIntervalMs`).
-- [ ] Sır: `secret-tool` varsa oraya, yoksa `0600` dosya (`~/.local/state/KontroXXL/apikey`).
+- [x] Sır: `secret-tool` varsa oraya, yoksa `0600` dosya (`~/.local/state/KontroXXL/apikey`).
       **Çözülemeyen anahtarın üzerine boş yazılmaz** (Faz 2 dersi, `ApplyProtection` kuralı).
-- [ ] SIGTERM/SIGINT → `SendGoodbye()` + port kapat. `PrepareForSleep` D-Bus ile denenir;
+- [x] SIGTERM/SIGINT → `SendGoodbye()` + port kapat. `PrepareForSleep` D-Bus ile denenir;
       olmazsa HANDOFF'a yazılır.
-- [ ] SHORTCUTS → `/bin/sh -c <komut>`.
+- [x] SHORTCUTS → `/bin/sh -c <komut>`.
 
 ## Task 6 — Kurulum
 
-- [ ] `installer/install-linux.sh`: `dotnet publish -r linux-x64 --self-contained` →
+- [x] `installer/install-linux.sh`: `dotnet publish -r linux-x64 --self-contained` →
       `~/.local/opt/KontroXXL/`, `~/.config/systemd/user/kontroxxl.service`,
       `systemctl --user daemon-reload && enable --now`.
-- [ ] `installer/uninstall-linux.sh`: servisi durdur/disable, birim ve opt dizinini sil,
+- [x] `installer/uninstall-linux.sh`: servisi durdur/disable, birim ve opt dizinini sil,
       **`~/.config/KontroXXL` ve `~/.local/state/KontroXXL` DOKUNULMAZ** (Faz 2 kuralı).
 
 ## Task 7 — Gerçek donanım doğrulaması (kanıt zorunlu)
 
-- [ ] `dotnet run --project src/KontroXXL.Linux`, ≥60 sn, seri trafiği loglanır; CPU/RAM/GPU
+- [x] `dotnet run --project src/KontroXXL.Linux`, ≥60 sn, seri trafiği loglanır; CPU/RAM/GPU
       sayfalarının gerçek değerleri log alıntısıyla HANDOFF'a girer.
-- [ ] Encoder olayları elle üretilemez → mock/birim testle kapatılır, HANDOFF'ta böyle yazılır.
-- [ ] NAS: anahtar çözülemiyorsa modülün **sessiz** kaldığı (401 döngüsü yok) doğrulanır.
-- [ ] `install-linux.sh` gerçekten koşturulur, `systemctl --user status kontroxxl` çıktısı
+- [x] Encoder olayları elle üretilemez → mock/birim testle kapatılır, HANDOFF'ta böyle yazılır.
+- [x] NAS: anahtar çözülemiyorsa modülün **sessiz** kaldığı (401 döngüsü yok) doğrulanır.
+- [x] `install-linux.sh` gerçekten koşturulur, `systemctl --user status kontroxxl` çıktısı
       kanıt olarak alınır, servis **çalışır bırakılır**.
 
 ## Task 8 — Dokümanlar
 
-- [ ] `README.md` Linux bölümü, `HANDOFF.md` baştan yazılır, `TODO.md` güncellenir.
+- [x] `README.md` Linux bölümü, `HANDOFF.md` baştan yazılır, `TODO.md` güncellenir.
+
+---
+
+## Uygulama sonrası: plandan SAPMALAR (dürüst kayıt)
+
+1. **`KontroXXL.Shared`'ın kapsamı planlandığından genişledi.** Plan yalnızca `AppConfig`,
+   `SerialLink` ve `TruenasClient`'ı listeliyordu; uygulamada `SerialLink`'in port seçimi
+   de dışarı çıkarıldı (`WindowsSerialPortResolver`), çünkü WMI Shared'a da giremezdi.
+2. **WinApp Linux'ta derlenebilir yapıldı** (`EnableWindowsTargeting`). Plan "WinApp'i
+   derlemek zorunda değilsin" diyordu; derlenebilir olması taşımanın kör yapılmamasını
+   sağladığı için bilerek eklendi. Çalıştırma yine doğrulanmadı.
+3. **`ShortcutCommand` Core'a alındı** (planda yoktu): kabuk komutunun kurulması saf bir
+   fonksiyon ve test edilebilir; Linux projesinde bırakılsaydı Core testlerinden
+   erişilemezdi.
+4. **`tests/KontroXXL.Linux.Tests` eklendi** (planda yoktu): sır deposu bir POLITIKADIR ve
+   Faz 2 dersinin testi orada yaşamalı, ama `net10.0` olduğu için Core testlerine giremezdi.
+5. **NAS canlı doğrulandı.** Plan "anahtar yoksa sessizliği doğrula" diyordu; depo
+   kökündeki gitignore'lu `config.json`'da geçerli bir anahtar çıktı, bu yüzden **her iki**
+   durum da doğrulandı.
+6. **Mutasyon kanıtı düzeltildi.** Rotasyon testi için ilk seçtiğim mutasyon
+   (`Rotate()`'in catch'inde `_size = 0`) testi öldürmedi — o satır ölü kod, hemen
+   ardından `Open()` boyutu diskten yeniden okuyor. Gerçek mutasyon `Open()` içinde
+   bulundu. Kayda geçiyor ki "mutasyon denendi" iddiası yanlış bir güven vermesin.

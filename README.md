@@ -1,8 +1,12 @@
 # KontroXXL
 
-A Windows tray application that puts live PC and TrueNAS telemetry on a physical
-16×2 I²C character LCD, and turns a rotary encoder next to that LCD into a remote
-control for the NAS.
+Live PC and TrueNAS telemetry on a physical 16×2 I²C character LCD, with the rotary
+encoder next to that LCD acting as a remote control for the NAS.
+
+Two hosts, one brain: a **Windows tray application** (the original) and a **headless
+Linux service** (Phase L1). Both drive the same firmware over the same frozen serial
+protocol and share the same formatting, menu state machine and alert policy — the
+logic lives in `KontroXXL.Core` and `KontroXXL.Shared`, not in either front end.
 
 Nothing is displayed on the PC unless you ask for it: the app lives in the system
 tray, talks to an ATmega328 over USB serial, and keeps the little screen on your desk
@@ -10,7 +14,8 @@ updated with CPU load, GPU temperature, RAM, network throughput, NAS pool usage 
 alerts. Click the encoder and the same screen becomes a menu — start or stop a TrueNAS
 app, look at pool capacity, run a shortcut on the PC, or reboot/shut down the NAS.
 
-**Status:** v2.2.2, in use. 293 unit tests, no hardware required to run them.
+**Status:** v2.2.2, in use. 401 unit tests (392 Core + 9 Linux), no hardware required
+to run them. The Windows machine has been retired; the Linux service is what runs today.
 
 ---
 
@@ -43,14 +48,14 @@ enough.
 
 ```mermaid
 flowchart LR
-    subgraph PC["Windows PC — .NET 8"]
-        T["TrayApplicationContext<br/>4 independent timers"]
-        C["KontroXXL.Core<br/>formatting · menu state · config · log"]
-        U["MainForm<br/>dashboard UI"]
+    subgraph PC["PC — Windows tray app or Linux service"]
+        T["TrayApplicationContext (Win)<br/>KontroXXL.Linux hosted services<br/>4 independent loops"]
+        C["KontroXXL.Core + .Shared<br/>formatting · menu state · config · log · parsers"]
+        U["MainForm<br/>dashboard UI (Windows only)"]
         T <--> C
         T <--> U
     end
-    W["WMI · nvidia-smi<br/>CPU / RAM / GPU / net"] --> T
+    W["WMI (Win) · /proc, /sys (Linux)<br/>nvidia-smi · CPU / RAM / GPU / net"] --> T
     N["TrueNAS REST API<br/>pools · apps · alerts · power"] <--> T
     T -- "L0= / L1= / B1= / CLR / ON / OFF" --> A
     A -- "EV:UP / EV:DN / EV:CLICK / EV:BACK" --> T
@@ -140,19 +145,28 @@ PC sleeps, without any shutdown handshake.
 ## Building
 
 ```bash
-dotnet build KontroXXL.sln -c Debug
-dotnet test
-dotnet run --project src/KontroXXL_WinApp
+DOTNET_ROLL_FORWARD=Major dotnet build KontroXXL.sln -c Release
+DOTNET_ROLL_FORWARD=Major dotnet test KontroXXL.sln
+dotnet run --project src/KontroXXL.Linux      # Linux service
 ```
 
-Requires the .NET SDK 8.0 (this repository is built and tested with 8.0.301).
+`KontroXXL.Core`, `KontroXXL.Shared` and the Core tests target **net8.0**;
+`KontroXXL.Linux` and its tests target **net10.0**. The development machine has SDK
+10.0.x and **no .NET 8 runtime**, which is why the net8.0 test assembly needs
+`DOTNET_ROLL_FORWARD=Major` — it is a runtime-selection flag, not a workaround for a
+build problem. Install a .NET 8 runtime and it becomes unnecessary.
 
-Only one instance runs: the app is guarded by a mutex, and a second `dotnet run` exits
-immediately.
+`KontroXXL_WinApp` targets `net8.0-windows`. It carries `EnableWindowsTargeting` so
+the solution still *builds* on Linux (the reference packs come from NuGet); it of
+course still only *runs* on Windows.
+
+The Windows app allows only one instance: it is guarded by a mutex, and a second
+`dotnet run` exits immediately. The Linux service relies on systemd for the same
+guarantee.
 
 ---
 
-## Installing
+## Installing on Windows
 
 Running `installer/pack.ps1` produces `releases/KontroXXL-win-Setup.exe` (Velopack).
 Double-click it; the app installs into `%LOCALAPPDATA%\KontroXXL` and gets Start-menu
@@ -171,7 +185,115 @@ installer package and the Settings → *About* line both read it.
 
 ---
 
+## Running on Linux (Phase L1)
+
+The Linux side is a **headless systemd user service**. There is no window and no tray
+icon: it opens the serial port, drives the LCD and answers the encoder. Everything the
+Windows tray did with four timers is done here by five hosted services (PC telemetry,
+NAS poll, LCD render + serial, config flush, sleep watcher).
+
+```bash
+installer/install-linux.sh                 # publish + enable + start
+systemctl --user status kontroxxl          # is it running
+journalctl --user -u kontroxxl -f          # live log (if journald keeps user logs)
+tail -f ~/.local/state/KontroXXL/app.log   # the durable log, always written
+installer/uninstall-linux.sh               # remove (keeps your settings and key)
+```
+
+The installer publishes **self-contained** `linux-x64` into `~/.local/opt/KontroXXL`,
+writes `~/.config/systemd/user/kontroxxl.service` and runs `systemctl --user enable
+--now`. No `sudo`, nothing outside your home directory. User services stop when you log
+out; `sudo loginctl enable-linger $USER` keeps it alive without a session.
+
+### Where things live
+
+| What | Path |
+|---|---|
+| Settings | `$XDG_CONFIG_HOME/KontroXXL/config.json` → `~/.config/KontroXXL/config.json` |
+| Log (rotating) | `$XDG_STATE_HOME/KontroXXL/app.log` → `~/.local/state/KontroXXL/app.log` |
+| API key | `secret-tool` if installed, otherwise `~/.local/state/KontroXXL/apikey`, mode `0600` |
+| Program | `~/.local/opt/KontroXXL/` |
+
+`KontroXXL.Linux --where` prints all four plus the serial device it would open.
+
+### The API key
+
+`config.json` never contains the key itself, only a pointer (`linux-file:v1` or
+`linux-keyring:v1`). Set it without a GUI:
+
+```bash
+~/.local/opt/KontroXXL/KontroXXL.Linux --set-api-key    # reads one line from stdin
+```
+
+A `config.json` carried over from Windows holds a **DPAPI blob**, which cannot be
+decrypted here. The service says so, disables the NAS module — and **leaves the blob
+alone**. Go back to Windows and your key is still there. A plaintext `TruenasApiKey`
+from a pre-Phase-2 file is migrated into the secret store on first start, exactly as
+Windows does it.
+
+### Telemetry sources
+
+| Reading | Source |
+|---|---|
+| CPU % | `/proc/stat`, difference of two samples, `iowait` counted as idle |
+| CPU GHz | `/sys/.../cpufreq/scaling_cur_freq`, falling back to `/proc/cpuinfo` |
+| RAM % | `/proc/meminfo`, `MemAvailable` (**not** `MemFree`) |
+| Network | `/sys/class/net/<if>/statistics`, interface from `/proc/net/route` |
+| GPU | `nvidia-smi --query-gpu=utilization.gpu,temperature.gpu,fan.speed` |
+| Volume | `wpctl get-volume` / `set-volume @DEFAULT_AUDIO_SINK@` |
+
+Every parser is a pure function in `KontroXXL.Core/Telemetry`, tested against output
+captured from a real machine. All of them parse with the invariant culture: on a
+`tr-TR` desktop a culture-sensitive parse reads `0.81` as `81`.
+
+### Serial port
+
+Leave `ArduinoPort` empty and the service prefers `/dev/serial/by-id/…` (stable across
+reboots) over `/dev/ttyUSB0` (renumbers by plug order). Detection matches vendor ids and
+adapter families, not just the string `CH340` — the CH340 on this desk enumerates as
+`usb-1a86_USB2.0-Serial-if00-port0`, with no `CH340` anywhere in the name. The resolved
+path is written back to `config.json` so the next start does not have to search.
+
+You need write access to the device; on many systems that means being in `dialout`.
+Here `/dev/ttyUSB0` is mode `crw-rw-rw-`, so no group change was needed.
+
+### Shortcuts
+
+The `Shortcuts` list is interpreted as **shell commands** and run with `/bin/sh -c`
+(`Path` plus `Arguments`, joined by a space):
+
+```json
+"Shortcuts": [
+  { "Name": "Obsidian", "Path": "flatpak run md.obsidian.Obsidian", "Arguments": "" }
+]
+```
+
+When the list is empty the **SHORTCUTS entry disappears from the menu** and the
+numbering closes up — `1. NAS APPS`, `2. NAS POOLS`, `3. NAS POWER`.
+
+### Shutdown and sleep
+
+`SIGTERM`/`SIGINT` (so `systemctl --user stop`, logout, reboot) flushes the config,
+writes `BYE BYE` to the LCD, sends `OFF` and releases the port. Sleep and wake are
+picked up from `org.freedesktop.login1`'s `PrepareForSleep` signal, watched through
+`gdbus monitor` rather than a D-Bus library dependency. That is a *listener*, not an
+inhibitor lock: the machine may suspend before the goodbye lands. It is harmless —
+the firmware's own 20-second watchdog fades the backlight when serial traffic stops.
+
+### Diagnostics
+
+| Variable | Effect |
+|---|---|
+| `KONTROXXL_TRACE_SERIAL=1` | logs every byte-line sent to and received from the Arduino |
+| `KONTROXXL_INJECT_EVENTS="BACK:15,CLICK:5"` | feeds synthetic encoder events into the real input path, for verifying page rendering on a machine nobody is sitting at |
+
+Both are off unless the variable is set.
+
+
 ## Configuration
+
+> This section describes the **Windows** app. For the Linux paths, the secret store and
+> shell shortcuts see *Running on Linux* above; the JSON schema is identical on both.
 
 `config.json` lives in **`%APPDATA%\KontroXXL\config.json`**, together with the log and
 crash files. If an old `config.json` is found next to the executable it is migrated once
@@ -197,17 +319,22 @@ so hand edits made on a running app are reverted a few seconds later. Close, edi
 
 | Path | Contents |
 |---|---|
-| `src/KontroXXL.Core` | Platform-independent logic — LCD formatting, menu state machine, logging, config. **Contains no Windows API.** |
-| `src/KontroXXL_WinApp` | WinForms UI, tray icon and hardware access (to be replaced by Avalonia in Phase 4) |
-| `tests/KontroXXL.Core.Tests` | xUnit, 293 tests, no hardware needed |
+| `src/KontroXXL.Core` | Platform-independent logic with **no package dependencies at all** — LCD formatting and painting, menu state machine and layout, telemetry parsers, serial port resolution, logging, config paths, policies |
+| `src/KontroXXL.Shared` | Platform-independent but *dependent* code that Core may not take: `AppConfig` (Newtonsoft), `SerialLink` (System.IO.Ports), `TruenasClient` (HTTP). `net8.0;net10.0`, used by both front ends |
+| `src/KontroXXL_WinApp` | WinForms UI, tray icon and Windows hardware access |
+| `src/KontroXXL.Linux` | Headless service: hosted services, `/proc` and `/sys` readers, secret store, systemd integration |
+| `tests/KontroXXL.Core.Tests` | xUnit, 392 tests, no hardware needed |
+| `tests/KontroXXL.Linux.Tests` | xUnit, 9 tests for the Linux-specific parts |
 | `firmware/arduino_kontrol` | ATmega328 firmware (`.ino`) |
-| `installer/` | `publish.ps1` (release profile) + `pack.ps1` (Velopack setup package) |
+| `installer/` | `publish.ps1` + `pack.ps1` (Windows, Velopack) · `install-linux.sh` + `uninstall-linux.sh` (systemd user service) |
 | `docs/` | Release notes, specs and phase plans |
 
 ### Layering rule
 
 `KontroXXL.Core` may not reference `System.Windows.Forms`, `System.IO.Ports`,
 `System.Management`, `Microsoft.Win32.Registry`, `AudioSwitcher.*` or `Avalonia`.
+Code that is platform-independent but needs one of those (or Newtonsoft) goes to
+`KontroXXL.Shared` instead — never copied into a front end.
 The rule is enforced by `ArchitectureTests`; because it matches on prefixes, sub-assemblies
 such as `AudioSwitcher.AudioApi.CoreAudio` and `Avalonia.Controls`/`Avalonia.Base` are
 caught too.
@@ -217,5 +344,6 @@ caught too.
 ## More documentation
 
 `DOCS.md` covers the architecture, the startup sequence, the LCD protocol internals and
-troubleshooting; `TODO.md` is the open work list. Both of those, along with the specs and
+troubleshooting; `HANDOFF.md` is the current state of play; `TODO.md` is the open work
+list; `docs/superpowers/plans/2026-09-14-linux-port-L1.md` is the Linux port plan. Both of those, along with the specs and
 phase plans under `docs/superpowers/`, are written in Turkish.
