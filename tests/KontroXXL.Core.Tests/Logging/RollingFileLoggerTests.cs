@@ -119,26 +119,31 @@ public class RollingFileLoggerTests : IDisposable
     [Fact]
     public void Retries_rotation_immediately_after_a_failed_one_instead_of_deferring()
     {
-        // app.1.log'u paylaşımsız aç -> Rotate() içindeki File.Move ona çarpıp patlar.
+        // Rotasyonu engellemenin PLATFORM BAGIMSIZ yolu: app.1.log adinda bir DIZIN.
+        // Eski test dosyayi FileShare.None ile aciyordu; bu yalnizca Windows'ta ise
+        // yarar, Unix'te zorunlu kilit yoktur ve File.Move basariyla gecerdi
+        // ("test kurulumu hatali" ile kirmizi). Dizin her iki platformda da
+        // File.Move'un hedefi olamaz, yani rotasyon gercekten basarisiz olur.
         string blocker = Path.Combine(_dir, "app.1.log");
-        File.WriteAllText(blocker, "engel");
-        var hold = new FileStream(blocker, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Directory.CreateDirectory(blocker);
+        File.WriteAllText(Path.Combine(blocker, "icerik.txt"), "engel");
 
         using var log = new RollingFileLogger(Path0, LogLevel.Info, maxBytes: 200, keep: 2);
 
-        // Rotasyon defalarca denenir ve her seferinde başarısız olur; app.log büyür.
+        // Rotasyon defalarca denenir ve her seferinde basarisiz olur; app.log buyur.
         for (int i = 0; i < 30; i++) log.Info(new string('b', 40));
         Assert.True(new FileInfo(Path0).Length > 200,
             "test kurulumu hatali: rotasyon engellenmemis");
 
-        // Engeli kaldır ve TEK bir satır yaz.
+        // Engeli kaldir ve TEK bir satir yaz.
         // Hata geri gelseydi _size sifirlanmis olurdu, bu tek satir maxBytes'in
         // cok altinda kalirdi ve rotasyon tetiklenmezdi.
         // Duzeltmeyle _size gercek (buyuk) boyutta kaldigi icin rotasyon hemen tetiklenir.
-        hold.Dispose();
+        Directory.Delete(blocker, true);
         log.Info("tetikleyici");
 
         Assert.True(new FileInfo(Path0).Length < 200,
             $"rotasyon yeniden denenmedi, app.log hala {new FileInfo(Path0).Length} bayt");
+        Assert.True(File.Exists(blocker), "rotasyon sonrasi app.1.log olusmadi");
     }
 }
