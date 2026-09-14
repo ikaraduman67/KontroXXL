@@ -56,6 +56,9 @@ public partial class App : Application
     /// <summary>Teshis: doluysa pencere cizildikten sonra PNG yazilir ve cikilir.</summary>
     public static string? ScreenshotPath { get; set; }
 
+    /// <summary>Teshis: yakalanacak sayfa (pc/nas/apps/quick/settings).</summary>
+    public static string? ScreenshotPage { get; set; }
+
     /// <summary>
     /// Pencere gorundukten ve servisten birkac kare geldikten SONRA yakalar. Hemen
     /// yakalamak bos bir iskelet uretirdi: ilk durum karesi soketten gelene kadar
@@ -63,6 +66,16 @@ public partial class App : Application
     /// </summary>
     void ScheduleScreenshot(IClassicDesktopStyleApplicationLifetime desktop, string path)
     {
+        if (_model is not null && ScreenshotPage is not null)
+            _model.Page = ScreenshotPage.ToLowerInvariant() switch
+            {
+                "nas" => DesktopPage.Nas,
+                "apps" => DesktopPage.Apps,
+                "quick" => DesktopPage.Quick,
+                "settings" => DesktopPage.Settings,
+                _ => DesktopPage.Pc,
+            };
+
         DispatcherTimer.RunOnce(() =>
         {
             bool ok = _window is not null && Views.Screenshot.Capture(_window, path);

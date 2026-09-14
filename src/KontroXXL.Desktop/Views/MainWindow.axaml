@@ -35,16 +35,41 @@
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="12" />
     </Style>
+    <!--
+      Gezinme ogesi: RadioButton'in kendi yuvarlak isareti GIZLENIR, yerine solda
+      4 px'lik bir vurgu seridi gelir (WinForms surumundeki accent bar). Varsayilan
+      sablon birakilsaydi hem daire cikardi hem de metin 200 px'e sigmiyordu.
+    -->
     <Style Selector="RadioButton.nav">
       <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
-      <Setter Property="Padding" Value="14,12" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Background" Value="Transparent" />
       <Setter Property="FontSize" Value="13" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="root" Background="{TemplateBinding Background}" Height="48">
+            <Grid ColumnDefinitions="4,*">
+              <Border Name="bar" Grid.Column="0" Background="Transparent" />
+              <ContentPresenter Grid.Column="1" Margin="14,0,8,0"
+                                VerticalAlignment="Center"
+                                Content="{TemplateBinding Content}"
+                                Foreground="{TemplateBinding Foreground}" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="RadioButton.nav:pointerover /template/ Border#root">
+      <Setter Property="Background" Value="#1E1E2A" />
     </Style>
     <Style Selector="RadioButton.nav:checked">
       <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="RadioButton.nav:checked /template/ Border#root">
       <Setter Property="Background" Value="#161623" />
+    </Style>
+    <Style Selector="RadioButton.nav:checked /template/ Border#bar">
+      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
     </Style>
     <Style Selector="Button.action">
       <Setter Property="Background" Value="#282832" />
@@ -99,18 +124,20 @@
     </Border>
 
     <!-- SOL GEZİNME -->
-    <Border DockPanel.Dock="Left" Width="200" Background="{StaticResource BgMidBrush}"
+    <Border DockPanel.Dock="Left" Width="230" Background="{StaticResource BgMidBrush}"
             BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,1,0">
       <StackPanel Margin="0,16,0,0">
-        <RadioButton Classes="nav" GroupName="nav" IsChecked="True"
+        <!-- Isaret Page'e BAGLI (tek yonlu): secili sayfa nereden degisirse degissin
+             gezinme onu gosterir. Tiklama yine komutu tetikler. -->
+        <RadioButton Classes="nav" GroupName="nav" IsChecked="{Binding IsPcPage, Mode=OneWay}"
                      Command="{Binding ShowPcCommand}" Content="🏠   PC" />
-        <RadioButton Classes="nav" GroupName="nav"
+        <RadioButton Classes="nav" GroupName="nav" IsChecked="{Binding IsNasPage, Mode=OneWay}"
                      Command="{Binding ShowNasCommand}" Content="📊   NAS" />
-        <RadioButton Classes="nav" GroupName="nav"
+        <RadioButton Classes="nav" GroupName="nav" IsChecked="{Binding IsAppsPage, Mode=OneWay}"
                      Command="{Binding ShowAppsCommand}" Content="📦   NAS APPS" />
-        <RadioButton Classes="nav" GroupName="nav"
+        <RadioButton Classes="nav" GroupName="nav" IsChecked="{Binding IsQuickPage, Mode=OneWay}"
                      Command="{Binding ShowQuickCommand}" Content="🚀   HIZLI İŞLEMLER" />
-        <RadioButton Classes="nav" GroupName="nav"
+        <RadioButton Classes="nav" GroupName="nav" IsChecked="{Binding IsSettingsPage, Mode=OneWay}"
                      Command="{Binding ShowSettingsCommand}" Content="⚙   AYARLAR" />
       </StackPanel>
     </Border>
@@ -134,7 +161,7 @@
             <c:DonutGauge Title="RAM" Unit="%" Value="{Binding Ram}" ArcBrush="{StaticResource PurpleBrush}" />
             <c:DonutGauge Title="GPU" Unit="%" Value="{Binding Gpu}" ArcBrush="{StaticResource OkBrush}" />
             <c:DonutGauge Title="GPU TEMP" Unit="°C" Value="{Binding GpuTemp}" ArcBrush="{StaticResource WarnBrush}" />
-            <c:DonutGauge Title="GPU FAN" Unit="%" Value="{Binding GpuFan}" />
+            <c:DonutGauge Title="GPU FAN" Unit="%" Value="{Binding GpuFan}" ArcBrush="White" />
           </UniformGrid>
 
           <TextBlock Text="{Binding GhzText}" HorizontalAlignment="Center"
