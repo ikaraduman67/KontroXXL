@@ -45,7 +45,7 @@ yapılan L1.5 turu (masaüstü bildirimi, uyku kilidi, bellek ölçümü, kurulu
 | Şey | Ölçüm |
 |---|---|
 | Masaüstü | `XDG_CURRENT_DESKTOP=ubuntu:GNOME`, `XDG_SESSION_TYPE=wayland` |
-| Tepsi | `ubuntu-appindicators@ubuntu.com` uzantısı **KURULU ve etkin** → StatusNotifierItem var |
+| Tepsi | `ubuntu-appindicators@ubuntu.com` uzantısı listede görünüyor ⚠️ **bu ölçüm yanlış çıktı** — uzantı kuruluydu ama KAPALIYDI, `NameHasOwner org.kde.StatusNotifierWatcher` → `false`. Bkz. S-5. |
 | Bildirim | `notify-send` var; sunucu id döndürüyor (L1.5'te ölçüldü) |
 | `XDG_RUNTIME_DIR` | `/run/user/3000`, `drwx------` (0700) |
 | Avalonia | NuGet'te 11.3.22 son 11.x kararlı; `Avalonia.Desktop`, `.Themes.Fluent`, `.Fonts.Inter` aynı sürümde |
