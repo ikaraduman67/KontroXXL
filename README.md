@@ -15,7 +15,7 @@ updated with CPU load, GPU temperature, RAM, network throughput, NAS pool usage 
 alerts. Click the encoder and the same screen becomes a menu — start or stop a TrueNAS
 app, look at pool capacity, run a shortcut on the PC, or reboot/shut down the NAS.
 
-**Status:** v2.2.2, in use. 468 unit tests (421 Core + 38 Desktop + 9 Linux), no
+**Status:** v2.3.0, in use. 468 unit tests (421 Core + 38 Desktop + 9 Linux), no
 hardware required to run them. The Windows machine has been retired; the Linux service
 is what runs today, and every release ships for both platforms.
 

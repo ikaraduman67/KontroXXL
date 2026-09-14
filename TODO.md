@@ -1,4 +1,4 @@
-# KontroXXL 2.2.2 - Durum Raporu 🚀
+# KontroXXL 2.3.0 - Durum Raporu 🚀
 
 > **2026-09-14:** Windows makinesi emekli oldu. Ana bilgisayar artık Ubuntu; uygulama
 > başsız bir systemd kullanıcı servisi (`kontroxxl.service`). Ayrıntı: `HANDOFF.md`.
