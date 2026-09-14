@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System.IO;
+using KontroXXL.Core.Configuration;
+using KontroXXL.Core.Security;
 
-namespace KontroXXL_WinApp
+namespace KontroXXL.Shared.Configuration
 {
     /// <summary>A5 fix round 1: ApplyProtection'in sonucu — cagiran taraf "Failed"i
     /// ayirt edip eski blobu korumali, sessizce bos deger yazmamali.</summary>
@@ -114,7 +116,7 @@ namespace KontroXXL_WinApp
         public static AppConfig Load(string path)
         {
             bool existed = File.Exists(path);
-            string raw = KontroXXL.Core.Configuration.JsonFileStore.ReadOrNull(path);
+            string raw = JsonFileStore.ReadOrNull(path);
 
             // Dosya var ama okunamadi -> basarisizlik. Dosya hic yok -> ilk calistirma, normal.
             bool failed = existed && raw == null;
@@ -153,7 +155,7 @@ namespace KontroXXL_WinApp
 
         /// <summary>Yuklemeden sonra: sifreliyi coz, eski duz metni goc ettir.
         /// Fix round 1: alan atamalari SyncRoot altinda; protector cagrilari kilit disinda.</summary>
-        public bool UnprotectSecrets(KontroXXL.Core.Security.ISecretProtector protector)
+        public bool UnprotectSecrets(ISecretProtector protector)
         {
             bool changed = false;
             bool unreadable = false;
@@ -199,7 +201,7 @@ namespace KontroXXL_WinApp
         /// KURAL: mevcut blob YALNIZCA yerine gecerli bir yenisi konabiliyorsa degistirilir.
         /// Cozulemeyen bir anahtar varken bos deger yazmak, kurtarilabilir veriyi yok eder.
         /// </summary>
-        public SecretApplyResult ApplyProtection(KontroXXL.Core.Security.ISecretProtector protector)
+        public SecretApplyResult ApplyProtection(ISecretProtector protector)
         {
             string plain = TruenasApiKey ?? "";
 
@@ -251,7 +253,7 @@ namespace KontroXXL_WinApp
                 _dirty = false;
             }
 
-            try { KontroXXL.Core.Configuration.JsonFileStore.WriteAtomic(SourcePath, json); }
+            try { JsonFileStore.WriteAtomic(SourcePath, json); }
             catch { lock (SyncRoot) { _dirty = true; } throw; }   // yazim patlarsa flush kaybolmasin
         }
     }

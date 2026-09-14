@@ -11,6 +11,11 @@
     </Win32Resource>
     <NoWarn>NU1701;MSB3245;MSB3243</NoWarn>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- Faz L1: ana bilgisayar Linux oldu. Bu bayrak olmadan `dotnet build KontroXXL.sln`
+         Windows disinda "net8.0-windows desteklenmiyor" diye duser. Bayrak yalnizca
+         DERLEMEYI acar (referans paketleri NuGet'ten iner); uygulama hala yalnizca
+         Windows'ta CALISIR. Boylece cozum her iki platformda da derlenebilir kalir. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
 
   <ItemGroup>
@@ -36,6 +41,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\KontroXXL.Core\KontroXXL.Core.csproj" />
+    <ProjectReference Include="..\KontroXXL.Shared\KontroXXL.Shared.csproj" />
   </ItemGroup>
 
 </Project>

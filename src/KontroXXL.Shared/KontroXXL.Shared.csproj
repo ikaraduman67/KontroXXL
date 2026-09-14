@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Faz L1: Core'un ALAMADIGI ama platformdan BAGIMSIZ olan kod buraya gelir.
+    Core'un bagimlilik listesi spec 4.1'de kilitli (ArchitectureTests): Newtonsoft
+    ya da System.IO.Ports oraya giremez. Bu katman o kisitin disindadir ama yine de
+    hicbir Windows API'si icermez — hem WinApp hem KontroXXL.Linux ayni kodu kullanir.
+    Iki hedef: net8.0 (WinApp ve testler), net10.0 (Linux ana bilgisayari).
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="System.IO.Ports" Version="10.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\KontroXXL.Core\KontroXXL.Core.csproj" />
+  </ItemGroup>
+
+</Project>

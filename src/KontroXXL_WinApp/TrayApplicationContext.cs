@@ -1,12 +1,8 @@
 ﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
-using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Text;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System.Management;
+using Newtonsoft.Json.Linq;
 using AudioSwitcher.AudioApi.CoreAudio;
 using Microsoft.Win32;
 using System.Collections.Generic;
@@ -20,6 +16,9 @@ using KontroXXL.Core.Lcd;
 using KontroXXL.Core.Configuration;
 using KontroXXL.Core.Diagnostics;
 using KontroXXL.Core.Security;
+using KontroXXL.Shared.Configuration;
+using KontroXXL.Shared.Nas;
+using KontroXXL.Shared.Serial;
 
 namespace KontroXXL_WinApp
 {
@@ -31,7 +30,7 @@ namespace KontroXXL_WinApp
         private AppPaths paths;
         private KontroXXL.Core.Security.ISecretProtector secrets;
         private SerialLink serial;
-        private HttpClient httpClient;
+        private TruenasClient nas;
         private CoreAudioController audioController;
         private System.Windows.Forms.Timer lcdTimer, pcTimer, nasTimer, flushTimer;
         private bool isPcUpdating = false;
@@ -61,7 +60,6 @@ namespace KontroXXL_WinApp
         private DateTime lastGpuQuery = DateTime.MinValue;
         private int cachedPcTemp = 0;
         private DateTime lastPcTempQuery = DateTime.MinValue;
-        private string cachedNasInterface = null;
 
         private ILog log = NullLog.Instance;
         private JArray lastSvcsArr = new JArray();
@@ -111,14 +109,9 @@ namespace KontroXXL_WinApp
                 if (config.UnprotectSecrets(secrets)) { config.MarkDirty(); log.Info("API anahtari sifrelendi (goc)."); }
                 if (config.SecretUnreadable) log.Info("API anahtari cozulemedi — Ayarlar'dan yeniden girilmeli.");
 
-                var handler = new HttpClientHandler() {
-                    // F19: SSL bypass scoped to TrueNAS IP only — not a blanket accept-all
-                    ServerCertificateCustomValidationCallback = (msg, cert, chain, errors) => {
-                        if (msg.RequestUri?.Host == config.TruenasIp) return true; // self-signed NAS cert
-                        return errors == System.Net.Security.SslPolicyErrors.None;
-                    }
-                };
-                httpClient = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
+                // Faz L1: REST govdesi KontroXXL.Shared'daki TruenasClient'a TASINDI.
+                // TLS gevsetmesi (F19) ve 5 sn zaman asimi orada, tek kopya olarak duruyor.
+                nas = new TruenasClient(() => config.TruenasIp, log);
 
                 // F4-5: NAS istemcisinin kurulumu KENDI icinde yasar. 2026-09-04'te
                 // buradaki tek bir istisna (anahtarda satir sonu) butun kurucuyu
@@ -288,23 +281,8 @@ namespace KontroXXL_WinApp
         {
             form.OnAppAction += (name, action) => Task.Run(() => AppAction(name, action));
             form.OnNasPower += (action) => _ = NasPower(action);
-            form.OnNasDismissAlerts += () => Task.Run(async () => {
-                try {
-                    Log("NAS Alertlar temizleniyor...");
-                    string aJson = await httpClient.GetStringAsync($"https://{config.TruenasIp}/api/v2.0/alert/list");
-                    if (string.IsNullOrEmpty(aJson)) return;
-                    var alerts = JArray.Parse(aJson);
-                    foreach (var al in alerts) {
-                        if (!(bool)(al["dismissed"] ?? true)) {
-                            string aid = al["id"]?.ToString();
-                            if (!string.IsNullOrEmpty(aid))
-                                await httpClient.PostAsync($"https://{config.TruenasIp}/api/v2.0/alert/dismiss", new StringContent(JsonConvert.SerializeObject(new { id = aid }), Encoding.UTF8, "application/json"));
-                        }
-                    }
-                    Log("NAS Alertlar temizlendi.");
-                } catch (Exception ex) { Log("Alert temizleme hatası: " + ex.Message); }
-            });
-            form.OnServiceAction += (idx, svc, act) => Task.Run(() => NasServiceAction(svc, act));
+            form.OnNasDismissAlerts += () => Task.Run(() => nas.DismissAlertsAsync());
+            form.OnServiceAction += (idx, svc, act) => Task.Run(() => nas.ServiceActionAsync(lastSvcsArr, svc, act));
             form.OnShortcutsUpdate += () => { config.Save(); Log("Kısayollar güncellendi."); Task.Run(() => PushArduinoData()); };
             form.OnSettingsSaved += () => Reload();
         }
@@ -443,9 +421,7 @@ namespace KontroXXL_WinApp
             nasKeyUsable = evaluation.IsUsable;
             nasKeyMessage = evaluation.Message;
 
-            httpClient.DefaultRequestHeaders.Authorization = evaluation.IsUsable
-                ? new AuthenticationHeaderValue("Bearer", evaluation.Key)
-                : null;
+            nas.SetApiKey(evaluation.IsUsable ? evaluation.Key : null);
 
             if (evaluation.Message.Length > 0) log.Info(evaluation.Message);
             UpdateTrayText();
@@ -492,10 +468,15 @@ namespace KontroXXL_WinApp
 
         private void InitSerial()
         {
-            serial = new SerialLink(log,
+            // Faz L1: SerialLink KontroXXL.Shared'a tasindi; Windows'a ozgu port secimi
+            // (WMI) burada, WindowsSerialPortResolver icinde kaldi.
+            var portResolver = new WindowsSerialPortResolver(
                 preferredPort: () => config.ArduinoPort,
-                baud: () => config.ArduinoBaud,
                 autoDetect: () => config.AutoDetectPort);
+
+            serial = new SerialLink(log,
+                resolvePort: () => portResolver.Resolve(),
+                baud: () => config.ArduinoBaud);
 
             serial.Connected += () => {
                 lock (config.SyncRoot)
@@ -542,27 +523,84 @@ namespace KontroXXL_WinApp
                 mainForm.UpdateStats(cpu, ram, gpu.Item1, gpu.Item2, gpu.Item3, ghz, net);
         }
 
+        /// <summary>
+        /// Bir NAS anketi. Faz L1: REST/JSON govdesi TruenasClient'a tasindi; burada
+        /// kalan sey WinForms'a ozgu olan — dashboard guncellemesi, tepsi balonu ve
+        /// config onbellegi. Sira KORUNDU: once UI + alarm karari, sonra ilk-baglanti
+        /// senkronu, en son config yazimi.
+        /// </summary>
         private async Task UpdateNasTelemetry()
         {
-            var nas = await GetTruenasData();
+            var snap = await nas.PollAsync();
+            bool conn = snap != null;
 
-            if (nas.conn && !nasLastConn)
+            if (conn)
+            {
+                lastSvcsArr = snap.Services;
+
+                if (mainForm != null && !mainForm.IsDisposed)
+                    mainForm.UpdateNasStats(snap.Cpu, snap.Rx, snap.Tx, snap.Load, snap.Temp,
+                        snap.Pools, appsList, snap.Alerts, snap.Uptime, snap.Memory, snap.Services);
+
+                // F4-1: yeni alarm karari. Eski "na > _prevNasAlertCount" testi sayi
+                // tabanliydi (takas edilen alarmi kaciriyordu), level'i hic okumuyordu
+                // ve her acilista mevcut alarmlari "yeni" sayiyordu — ucu de politikada
+                // kapandi. Burada yalnizca gosterim var.
+                var decision = AlertNotificationPolicy.Decide(
+                    _alertState, TruenasClient.ToNasAlerts(snap.Alerts), _alertOptions, DateTimeOffset.Now);
+                _alertState = decision.NextState;
+
+                if (decision.ShouldNotify)
+                {
+                    int count = decision.NewAlertCount;
+                    string balloonTitle = decision.Title;
+                    string balloonBody = decision.Body;
+                    bool balloonEnabled = config.NotifyOnNasAlerts;
+
+                    RunOnUi(() => {
+                        // LCD yolu Sanitize'li kalir (7 bit ekran), balon Unicode tasir.
+                        _lcdTickerText = $"! YENI ALARM: {count} uyari !  ";
+                        _lcdTickerUntil = DateTime.Now.AddSeconds(10);
+                        _tickerScrollIdx = 0;
+
+                        if (balloonEnabled && trayIcon != null && trayIcon.Visible)
+                        {
+                            try
+                            {
+                                trayIcon.BalloonTipIcon = ToolTipIcon.Warning;
+                                trayIcon.BalloonTipTitle = balloonTitle;
+                                trayIcon.BalloonTipText = balloonBody;
+                                trayIcon.ShowBalloonTip(10000);
+                                // Spec 9: Win10/11 balonu toast'a yonlendirir ve kullanicinin
+                                // "bildirimleri kapat" ayari onu SESSIZCE yutabilir. Gonderdigimizi
+                                // log'a yazmazsak "bildirim gelmedi" sikayeti teshis edilemez.
+                                log.Info($"Tepsi balonu gonderildi: {count} yeni uyari.");
+                            }
+                            catch (Exception bex) { log.Error("Tepsi balonu gosterilemedi", bex); }
+                        }
+                    });
+
+                    log.Info($"LCD ticker tetiklendi: {count} yeni uyari.");
+                }
+            }
+
+            if (conn && !nasLastConn)
             {
                 log.Info("NAS baglantisi saglandi, Arduino guncelleniyor.");
                 await PushArduinoData();
             }
-            nasLastConn = nas.conn;
-            if (!nas.conn) return;
+            nasLastConn = conn;
+            if (!conn) return;
 
             // A4: yazim ve serilestirme ayni kilidi paylasmak zorunda (Task 9).
             lock (config.SyncRoot)
             {
-                config.LastNasCpu = nas.nc; config.LastNasTemp = nas.nt;
-                config.LastNasRx = nas.nrx; config.LastNasTx = nas.ntx;
-                config.LastNasLoad = nas.nl; config.LastNasAlerts = nas.na;
-                config.LastNasUptime = nas.up; config.LastNasMem = nas.mem;
-                config.LastNasServicesJ = nas.svcs; config.LastNasAlertsJ = nas.alerts;
-                config.LastPools = nas.pools; config.LastNasAppsJ = appsList;
+                config.LastNasCpu = snap.Cpu; config.LastNasTemp = snap.Temp;
+                config.LastNasRx = snap.Rx; config.LastNasTx = snap.Tx;
+                config.LastNasLoad = snap.Load; config.LastNasAlerts = snap.AlertCount;
+                config.LastNasUptime = snap.Uptime; config.LastNasMem = snap.Memory;
+                config.LastNasServicesJ = snap.Services; config.LastNasAlertsJ = snap.Alerts;
+                config.LastPools = snap.Pools; config.LastNasAppsJ = appsList;
                 config.MarkDirty();
             }
         }
@@ -651,16 +689,7 @@ namespace KontroXXL_WinApp
             catch (Exception ex) { log.Debug("Ses ayarlanamadi: " + ex.Message); }
         }
 
-        private async Task NasPower(string action)
-        {
-            try
-            {
-                string endpoint = action == "REBOOT" ? "system/reboot" : "system/shutdown";
-                log.Info($"NAS {action} komutu tetiklendi.");
-                await httpClient.PostAsync($"https://{config.TruenasIp}/api/v2.0/{endpoint}", null);
-            }
-            catch (Exception ex) { log.Error($"NAS {action} hatasi", ex); }
-        }
+        private Task NasPower(string action) => nas.PowerAsync(action);
 
         /// <summary>Formatter ve durum makinesi için dünyanın anlık görüntüsü.</summary>
         private LcdViewData BuildViewData()
@@ -776,212 +805,38 @@ namespace KontroXXL_WinApp
             catch (Exception ex) { log.Error("Kisayol calistirilamadi: " + config.Shortcuts[idx].Name, ex); }
         }
 
-        private async Task<(int nc, double nrx, double ntx, double nl, int nt, int na, string up, string mem, JArray svcs, bool conn, JArray pools, JArray alerts)> GetTruenasData() {
-            try {
-                string baseUrl = $"https://{config.TruenasIp}/api/v2.0";
-
-                // Phase 1: Fire ALL independent requests in parallel (F3 optimization)
-                var sysTask = httpClient.GetStringAsync($"{baseUrl}/system/info");
-                var cpuTask = TruenasPost("reporting/get_data", new { graphs = new[] { new { name = "cpu" } } });
-                var tempTask = TruenasPost("reporting/get_data", new { graphs = new[] { new { name = "cputemp" } } });
-                var memTask = TruenasPost("reporting/get_data", new { graphs = new[] { new { name = "memory" } } });
-                string netIface = cachedNasInterface ?? "enp3s0";
-                var netTask = TruenasPost("reporting/get_data", new { graphs = new[] { new { name = "interface", identifier = netIface } } });
-                var poolTask = SafeGetString($"{baseUrl}/pool");
-                var alertTask = SafeGetString($"{baseUrl}/alert/list");
-                var svcTask = SafeGetString($"{baseUrl}/service");
-
-                await Task.WhenAll(sysTask, cpuTask, tempTask, memTask, netTask, poolTask, alertTask, svcTask);
-
-                // Phase 2: Parse results
-                var sys = JObject.Parse(await sysTask);
-                int nc = 0, nt = 0, na = 0; double nrx = 0, ntx = 0, nl = (double)(sys["loadavg"]?[0] ?? 0.0);
-                string uptime = "", memory = "";
-
-                if (sys["uptime_seconds"] != null) {
-                    TimeSpan t = TimeSpan.FromSeconds((long)sys["uptime_seconds"]);
-                    uptime = t.Days > 0 ? $"{t.Days}d {t.Hours}h {t.Minutes}m" : $"{t.Hours}h {t.Minutes}m {t.Seconds}s";
-                }
-
-                // Parse CPU
-                try { var cpuRes = await cpuTask; if (cpuRes != null && cpuRes[0]["data"]?.Last != null) nc = (int)Math.Round((double)cpuRes[0]["data"].Last[1]); } catch { }
-
-                // Parse Temp
-                try { var tempRes = await tempTask; if (tempRes != null && tempRes[0]["data"]?.Last != null) { var v = tempRes[0]["data"].Last.Children().Skip(1).Where(x => x.Type != JTokenType.Null).Select(x => (double)x); if (v.Any()) nt = (int)v.Max(); } } catch { }
-
-                // Parse Memory
-                if (sys["physmem"] != null) {
-                    double totalGb = (double)sys["physmem"] / (1024.0 * 1024 * 1024);
-                    double freeGb = 0;
-                    try { var memRes = await memTask; if (memRes != null && memRes[0]["data"]?.Last != null) freeGb = (double)(memRes[0]["data"].Last[1] ?? 0.0) / (1024.0 * 1024 * 1024); } catch { }
-                    memory = $"{(totalGb - freeGb):0.0}/{totalGb:0.0}GB";
-                }
-
-                // Parse Network (with auto-detect and caching)
-                try {
-                    var netRes = await netTask;
-                    if (netRes != null && netRes is JArray && netRes[0]["data"] != null) {
-                        var d = netRes[0]["data"] as JArray;
-                        for (int k = d.Count - 1; k >= 0; k--) {
-                            var pj = d[k] as JArray;
-                            if (pj != null && pj.Count >= 3 && pj[1].Type != JTokenType.Null) { nrx = (double)pj[1] / 1000.0; ntx = (double)pj[2] / 1000.0; break; }
-                        }
-                    }
-                    if (nrx == 0 && ntx == 0 && cachedNasInterface == null) {
-                        foreach (var path in new[] { "en7x", "eno1", "eth0" }) {
-                            var fallback = await TruenasPost("reporting/get_data", new { graphs = new[] { new { name = "interface", identifier = path } } });
-                            if (fallback != null && fallback is JArray && fallback[0]["data"] != null) {
-                                var d2 = fallback[0]["data"] as JArray;
-                                for (int k = d2.Count - 1; k >= 0; k--) { var pj = d2[k] as JArray; if (pj != null && pj.Count >= 3 && pj[1].Type != JTokenType.Null) { nrx = (double)pj[1] / 1000.0; ntx = (double)pj[2] / 1000.0; cachedNasInterface = path; break; } }
-                            }
-                            if (nrx > 0 || ntx > 0) break;
-                        }
-                    } else if (nrx > 0 || ntx > 0) { cachedNasInterface = netIface; }
-                } catch { }
-
-                // Parse Pools
-                JArray poolArr = new JArray(), alertsArr = new JArray(), svcsArr = new JArray();
-                try { string poolStr = await poolTask; if (!string.IsNullOrEmpty(poolStr)) { poolArr = JArray.Parse(poolStr); foreach (var p in poolArr) { long sz = (long)(p["size"] ?? 0L), usd = (long)(p["allocated"] ?? 0L); p["used"] = sz > 0 ? (int)(usd * 100 / sz) : 0; } } } catch { }
-                try { string alertStr = await alertTask; if (!string.IsNullOrEmpty(alertStr)) { var aRaw = JArray.Parse(alertStr); alertsArr = new JArray(aRaw.Where(a => !(bool)(a["dismissed"] ?? true))); na = alertsArr.Count; } } catch { }
-                try { string svcStr = await svcTask; if (!string.IsNullOrEmpty(svcStr)) svcsArr = JArray.Parse(svcStr); } catch { }
-
-                lastSvcsArr = svcsArr;
-                if (!mainForm.IsDisposed) mainForm.UpdateNasStats(nc, nrx, ntx, nl, nt, poolArr, appsList, alertsArr, uptime, memory, svcsArr);
-
-                // F4-1: yeni alarm karari. Eski "na > _prevNasAlertCount" testi sayi
-                // tabanliydi (takas edilen alarmi kaciriyordu), level'i hic okumuyordu
-                // ve her acilista mevcut alarmlari "yeni" sayiyordu — ucu de politikada
-                // kapandi. Burada yalnizca gosterim var.
-                var decision = AlertNotificationPolicy.Decide(
-                    _alertState, ToNasAlerts(alertsArr), _alertOptions, DateTimeOffset.Now);
-                _alertState = decision.NextState;
-
-                if (decision.ShouldNotify)
-                {
-                    int count = decision.NewAlertCount;
-                    string balloonTitle = decision.Title;
-                    string balloonBody = decision.Body;
-                    bool balloonEnabled = config.NotifyOnNasAlerts;
-
-                    RunOnUi(() => {
-                        // LCD yolu Sanitize'li kalir (7 bit ekran), balon Unicode tasir.
-                        _lcdTickerText = $"! YENI ALARM: {count} uyari !  ";
-                        _lcdTickerUntil = DateTime.Now.AddSeconds(10);
-                        _tickerScrollIdx = 0;
-
-                        if (balloonEnabled && trayIcon != null && trayIcon.Visible)
-                        {
-                            try
-                            {
-                                trayIcon.BalloonTipIcon = ToolTipIcon.Warning;
-                                trayIcon.BalloonTipTitle = balloonTitle;
-                                trayIcon.BalloonTipText = balloonBody;
-                                trayIcon.ShowBalloonTip(10000);
-                                // Spec 9: Win10/11 balonu toast'a yonlendirir ve kullanicinin
-                                // "bildirimleri kapat" ayari onu SESSIZCE yutabilir. Gonderdigimizi
-                                // log'a yazmazsak "bildirim gelmedi" sikayeti teshis edilemez.
-                                log.Info($"Tepsi balonu gonderildi: {count} yeni uyari.");
-                            }
-                            catch (Exception bex) { log.Error("Tepsi balonu gosterilemedi", bex); }
-                        }
-                    });
-
-                    log.Info($"LCD ticker tetiklendi: {count} yeni uyari.");
-                }
-
-                return (nc, nrx, ntx, nl, nt, na, uptime, memory, svcsArr, true, poolArr, alertsArr);
-            } catch (Exception ex) { Log("GetTruenasData error: " + ex.Message); return (0,0,0,0,0,0, "","", new JArray(), false, new JArray(), new JArray()); }
-        }
-
         /// <summary>
-        /// F4-1: TrueNAS <c>alert/list</c> ogelerini Core'un tanidigi sade kayda cevirir.
-        /// Core'un Newtonsoft referansi yok (ArchitectureTests'teki katmanlama), donusum
-        /// bu yuzden UI tarafinda. Tek bir bozuk oge tum tick'i dusurmemeli — her alan
-        /// ayri ayri savunuluyor.
+        /// Menu listelerini (uygulamalar + havuzlar) tazeler ve LCD'yi yeniden cizdirir.
+        /// Faz L1: REST kismi TruenasClient.FetchCatalogAsync icinde.
         /// </summary>
-        private static IReadOnlyList<NasAlert> ToNasAlerts(JArray alerts)
-        {
-            var list = new List<NasAlert>();
-            if (alerts == null) return list;
-
-            foreach (var a in alerts)
-            {
-                try
-                {
-                    string id = (string)a["id"];
-                    string level = (string)a["level"];
-                    // TrueNAS'ta gosterilecek metin "formatted"; eski/kisitli yanitlarda
-                    // "text", o da yoksa alarm sinifi ("klass") hic yoktan iyidir.
-                    string text = (string)(a["formatted"] ?? a["text"] ?? a["klass"]);
-                    list.Add(new NasAlert(id, level, text));
-                }
-                catch { /* tek oge okunamadi; digerleri islenmeye devam etsin */ }
-            }
-            return list;
-        }
-
-        private async Task NasServiceAction(string service, string action) {
-            try {
-                // F13: use cached service list from last poll instead of extra API call
-                var svc = lastSvcsArr.FirstOrDefault(s => (string)s["service"] == service);
-                if (svc == null) {
-                    // Fallback: fetch if cache is empty
-                    var sRaw = await SafeGetString($"https://{config.TruenasIp}/api/v2.0/service");
-                    if (string.IsNullOrEmpty(sRaw)) return;
-                    svc = JArray.Parse(sRaw).FirstOrDefault(s => (string)s["service"] == service);
-                    if (svc == null) return;
-                }
-                int id = (int)svc["id"];
-                await httpClient.PostAsync($"https://{config.TruenasIp}/api/v2.0/service/{(action == "START" ? "start" : "stop")}", new StringContent(JsonConvert.SerializeObject(new { id = id }), Encoding.UTF8, "application/json"));
-                Log($"NAS Service {service} {(action == "START" ? "started" : "stopped")}.");
-            } catch (Exception ex) { Log("ServiceAction Error: " + ex.Message); }
-        }
-
         private async Task PushArduinoData() {
             if (isSyncing) return;
             isSyncing = true;
             try {
                 Log("Arduino tam senkronizasyon baslatildi...");
-                
-                var apps = JArray.Parse(await httpClient.GetStringAsync($"https://{config.TruenasIp}/api/v2.0/app"));
-                appsList = new JArray(apps.OrderBy(x => x["name"]?.ToString()));
 
-                var pools = JArray.Parse(await httpClient.GetStringAsync($"https://{config.TruenasIp}/api/v2.0/pool"));
-                var newPools = new JArray();
-                foreach (var p in pools) {
-                    long sz = (long)(p["size"] ?? 0L), usd = (long)(p["allocated"] ?? 0L);
-                    newPools.Add(new JObject { ["name"] = p["name"], ["used"] = sz > 0 ? (int)(usd * 100 / sz) : 0 });
+                var catalog = await nas.FetchCatalogAsync();
+                if (catalog != null)
+                {
+                    // Tek atomik yayin — okuyucular yarim liste gormez.
+                    appsList = catalog.Apps;
+                    poolsList = catalog.Pools;
                 }
-                poolsList = newPools;   // tek atomik yayin — okuyucular yarim liste gormez
 
                 RunOnUi(() => UpdateLCD(true));
             } catch { }
-            finally { 
-                isSyncing = false; 
+            finally {
+                isSyncing = false;
                 Log("Arduino senkronizasyonu tamamlandi.");
             }
         }
 
-
-
         private async Task AppAction(string name, string action) {
-            try {
-                await httpClient.PostAsync($"https://{config.TruenasIp}/api/v2.0/app/{action.ToLower()}", new StringContent(JsonConvert.SerializeObject(name), Encoding.UTF8, "application/json"));
-                await Task.Delay(1000);
-                await PushArduinoData();
-            } catch (Exception ex) { Log("AppAction error: " + ex.Message); }
+            await nas.AppActionAsync(name, action);
+            await Task.Delay(1000);
+            await PushArduinoData();
         }
 
-        private async Task<JToken> TruenasPost(string ep, object data) {
-            try {
-                var res = await httpClient.PostAsync($"https://{config.TruenasIp}/api/v2.0/{ep}", new StringContent(JsonConvert.SerializeObject(data), Encoding.UTF8, "application/json"));
-                return res.IsSuccessStatusCode ? JToken.Parse(await res.Content.ReadAsStringAsync()) : null;
-            } catch { return null; }
-        }
-
-        private async Task<string> SafeGetString(string url) {
-            try { return await httpClient.GetStringAsync(url); } catch { return null; }
-        }
 
         private double GetPcNetSpeed() {
             try {

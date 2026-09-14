@@ -1,12 +1,10 @@
-﻿using System;
+using System;
 using System.IO.Ports;
-using System.Linq;
-using System.Management;
 using System.Threading;
 using KontroXXL.Core.Logging;
 using KontroXXL.Core.Serial;
 
-namespace KontroXXL_WinApp
+namespace KontroXXL.Shared.Serial
 {
     /// <summary>
     /// Seri bağlantıyı kendi başına ayakta tutar. v2'de (A2) port bir kez açılıyordu;
@@ -26,6 +24,13 @@ namespace KontroXXL_WinApp
     /// calisti; yani donanim/surucu saglamdi, hata bizim okuma modelimizdeydi.
     /// Bu yuzden okuma artik OMRU BOYUNCA yasayan tek bir adanmis thread'de, senkron
     /// yapiliyor: okumayi baslatan thread okuma bitene kadar yasiyor.
+    ///
+    /// Faz L1 (2026-09-14): sinif WinApp'ten <c>KontroXXL.Shared</c>'a TASINDI ve
+    /// Windows'a ozgu TEK parcasi (WMI ile COM portu bulma) disari cikarildi. Port
+    /// SECIMI artik <c>resolvePort</c> ile enjekte edilir: Windows tarafi WMI
+    /// cozumleyicisini, Linux tarafi <c>/dev/serial/by-id</c> cozumleyicisini verir.
+    /// Ustteki Windows dersi Linux'ta da gecerli degil ama tek kod olarak korunur —
+    /// iki platform ayni okuma modelini paylasir, ikinci bir kopya yoktur.
     /// </remarks>
     public sealed class SerialLink : IDisposable
     {
@@ -38,9 +43,8 @@ namespace KontroXXL_WinApp
         const int ReadTimeoutMs = 500;
 
         readonly ILog _log;
-        readonly Func<string> _preferredPort;   // config'ten anlık okunur
+        readonly Func<string> _resolvePort;     // config + platform kesfi, anlik okunur
         readonly Func<int> _baud;
-        readonly Func<bool> _autoDetect;
         readonly SerialLineBuffer _lineBuffer = new();
         readonly object _writeGate = new();
         readonly SerialReconnectPolicy _reconnect =
@@ -57,12 +61,15 @@ namespace KontroXXL_WinApp
         public bool IsConnected => _port != null && _port.IsOpen;
         public string CurrentPort { get; private set; }
 
-        public SerialLink(ILog log, Func<string> preferredPort, Func<int> baud, Func<bool> autoDetect)
+        /// <param name="resolvePort">
+        /// Acilacak port adini/yolunu dondurur; uygun bir aday yoksa null ya da bos.
+        /// HER denemede yeniden cagrilir — kablo baska bir porta takilirsa yakalanir.
+        /// </param>
+        public SerialLink(ILog log, Func<string> resolvePort, Func<int> baud)
         {
             _log = log ?? NullLog.Instance;
-            _preferredPort = preferredPort;
-            _baud = baud;
-            _autoDetect = autoDetect;
+            _resolvePort = resolvePort ?? (() => null);
+            _baud = baud ?? (() => 115200);
         }
 
         public void Start()
@@ -172,7 +179,10 @@ namespace KontroXXL_WinApp
 
         bool TryOpen()
         {
-            string target = ResolvePort();
+            string target;
+            try { target = _resolvePort(); }
+            catch (Exception ex) { _lastOpenError = "port cozumlenemedi: " + ex.Message; return false; }
+
             if (string.IsNullOrEmpty(target)) { _lastOpenError = "uygun port bulunamadi"; return false; }
 
             SerialPort p = null;
@@ -202,50 +212,10 @@ namespace KontroXXL_WinApp
             }
         }
 
-        string ResolvePort()
-        {
-            string preferred = _preferredPort();
-            var available = SafePortNames();
-
-            if (!_autoDetect() && !string.IsNullOrEmpty(preferred) && available.Contains(preferred))
-                return preferred;
-
-            string detected = DetectArduinoPort(available);
-            if (!string.IsNullOrEmpty(detected)) return detected;
-
-            // Otomatik algılama tutmadıysa tercih edilen porta yine de bir şans ver.
-            return available.Contains(preferred) ? preferred : null;
-        }
-
-        static string[] SafePortNames()
+        /// <summary>Platform cozumleyicilerinin kullandigi guvenli port listesi.</summary>
+        public static string[] SafePortNames()
         {
             try { return SerialPort.GetPortNames(); } catch { return Array.Empty<string>(); }
-        }
-
-        /// <summary>WMI ile Arduino/CH340/CP210x cihazının COM adını bulur.</summary>
-        public static string DetectArduinoPort(string[] available)
-        {
-            try
-            {
-                using (var searcher = new ManagementObjectSearcher(
-                           "SELECT Caption FROM Win32_PnPEntity WHERE Caption LIKE '%(COM%)'"))
-                foreach (var device in searcher.Get())
-                {
-                    string caption = device["Caption"]?.ToString();
-                    if (string.IsNullOrEmpty(caption)) continue;
-                    if (!(caption.Contains("Arduino") || caption.Contains("USB Serial") ||
-                          caption.Contains("CH340") || caption.Contains("CP210"))) continue;
-
-                    int start = caption.LastIndexOf("(COM", StringComparison.Ordinal) + 1;
-                    int end = caption.LastIndexOf(')');
-                    if (start <= 0 || end <= start) continue;
-
-                    string name = caption.Substring(start, end - start);
-                    if (available.Length == 0 || available.Contains(name)) return name;
-                }
-            }
-            catch { }
-            return null;
         }
 
         void ClosePort()

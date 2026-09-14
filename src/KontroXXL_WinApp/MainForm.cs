@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -12,6 +12,7 @@ using System.Runtime.InteropServices;
 using KontroXXL.Core.Diagnostics;
 using KontroXXL.Core.Layout;
 using KontroXXL.Core.Security;
+using KontroXXL.Shared.Configuration;
 
 namespace KontroXXL_WinApp
 {
