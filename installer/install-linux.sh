@@ -100,10 +100,18 @@ Kurulum tamam.
   Ayarlar : ~/.config/KontroXXL/config.json
   Anahtar : $EXE --set-api-key
   Yollar  : $EXE --where
-
-Not: kullanici servisleri oturum kapaninca durur. Makine acikken siz oturum
-acmadan da calismasi gerekiyorsa (sudo ister):
-
-  sudo loginctl enable-linger $USER
-
+  Bildirim: $EXE --notify-test
 NOTE
+
+# Linger: kullanici servisleri oturum kapaninca durur. Acmak sudo ister, bu yuzden
+# betik DENEMEZ — sudo istemek bu kurulumun "sistem geneline hicbir sey yazmaz"
+# sozunu bozar ve etkilesimli olmayan bir kurulumda asili kalir. Yalnizca durumu
+# okuyup tek satirlik talimati basiyoruz.
+LINGER="$(loginctl show-user "$USER" -p Linger --value 2>/dev/null || echo unknown)"
+if [ "$LINGER" = "yes" ]; then
+  printf '\nLinger acik: servis siz oturum kapatsaniz da calismaya devam eder.\n\n'
+else
+  printf '\nNot: kullanici servisleri oturum kapaninca DURUR. Makine acikken siz oturum\n'
+  printf 'acmadan da calismasi icin su tek satiri SIZ calistirin (sudo ister):\n\n'
+  printf '  sudo loginctl enable-linger %s\n\n' "$USER"
+fi
