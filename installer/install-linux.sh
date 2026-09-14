@@ -14,9 +14,24 @@
 #
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$HERE/.." && pwd)"
 PROJECT="$REPO_ROOT/src/KontroXXL.Linux/KontroXXL.Linux.csproj"
 DESKTOP_PROJECT="$REPO_ROOT/src/KontroXXL.Desktop/KontroXXL.Desktop.csproj"
+
+# IKI MOD.
+#  - PAKET modu: betigin yaninda hazir derlenmis bir "bin/" var (yayin tar.gz'i).
+#    Kurulum yalnizca dosyalari kopyalar; .NET SDK GEREKMEZ.
+#  - KAYNAK modu: depo icindeyiz, projeler derlenip yayinlanir.
+# Ayrimi yapan sey dosya varligi, bir bayrak degil: kullanici hangi paketi
+# indirdigini dusunmek zorunda kalmasin.
+if [ -x "$HERE/bin/KontroXXL.Linux" ]; then
+  MODE="package"
+  PAYLOAD="$HERE/bin"
+else
+  MODE="source"
+  PAYLOAD=""
+fi
 
 INSTALL_DIR="${KONTROXXL_INSTALL_DIR:-$HOME/.local/opt/KontroXXL}"
 UNIT_DIR="$HOME/.config/systemd/user"
@@ -31,9 +46,12 @@ RUNTIME_ID="linux-x64"
 say() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mHATA:\033[0m %s\n' "$*" >&2; exit 1; }
 
-command -v dotnet  >/dev/null 2>&1 || die "dotnet bulunamadi. .NET SDK kurulu olmali."
 command -v systemctl >/dev/null 2>&1 || die "systemctl bulunamadi; bu betik systemd gerektiriyor."
-[ -f "$PROJECT" ] || die "Proje bulunamadi: $PROJECT"
+
+if [ "$MODE" = "source" ]; then
+  command -v dotnet >/dev/null 2>&1 || die "dotnet bulunamadi. .NET SDK kurulu olmali."
+  [ -f "$PROJECT" ] || die "Proje bulunamadi: $PROJECT"
+fi
 
 # Calisan bir kopya varsa once durdur: acik bir yurutulebilirin uzerine yazmak
 # "Text file busy" ile duser.
@@ -42,16 +60,23 @@ if systemctl --user is-active --quiet "$SERVICE" 2>/dev/null; then
   systemctl --user stop "$SERVICE"
 fi
 
-say "Yayinlaniyor ($RUNTIME_ID, self-contained) -> $INSTALL_DIR"
 rm -rf "$INSTALL_DIR"
 mkdir -p "$INSTALL_DIR"
-dotnet publish "$PROJECT" \
-  -c Release \
-  -r "$RUNTIME_ID" \
-  --self-contained true \
-  -p:DebugType=none \
-  -o "$INSTALL_DIR" \
-  --nologo
+
+if [ "$MODE" = "package" ]; then
+  say "Hazir dosyalar kopyalaniyor -> $INSTALL_DIR"
+  cp -a "$PAYLOAD/." "$INSTALL_DIR/"
+  chmod +x "$INSTALL_DIR/KontroXXL.Linux" "$INSTALL_DIR/KontroXXL.Desktop" 2>/dev/null || true
+else
+  say "Servis yayinlaniyor ($RUNTIME_ID, self-contained) -> $INSTALL_DIR"
+  dotnet publish "$PROJECT" \
+    -c Release \
+    -r "$RUNTIME_ID" \
+    --self-contained true \
+    -p:DebugType=none \
+    -o "$INSTALL_DIR" \
+    --nologo
+fi
 
 EXE="$INSTALL_DIR/KontroXXL.Linux"
 [ -x "$EXE" ] || die "Yayin sonrasi yurutulebilir bulunamadi: $EXE"
@@ -59,19 +84,22 @@ EXE="$INSTALL_DIR/KontroXXL.Linux"
 # Faz L2: masaustu arayuzu AYNI klasore yayinlanir. Ikisi de self-contained
 # linux-x64/net10.0 oldugu icin paylasilan calisma zamani derlemeleri birebir ayni;
 # ikinci yayin yalnizca kendi dosyalarini ekler.
-say "Masaustu arayuzu yayinlaniyor -> $INSTALL_DIR"
-dotnet publish "$DESKTOP_PROJECT" \
-  -c Release \
-  -r "$RUNTIME_ID" \
-  --self-contained true \
-  -p:DebugType=none \
-  -o "$INSTALL_DIR" \
-  --nologo
+if [ "$MODE" = "source" ]; then
+  say "Masaustu arayuzu yayinlaniyor -> $INSTALL_DIR"
+  dotnet publish "$DESKTOP_PROJECT" \
+    -c Release \
+    -r "$RUNTIME_ID" \
+    --self-contained true \
+    -p:DebugType=none \
+    -o "$INSTALL_DIR" \
+    --nologo
+
+  cp -f "$REPO_ROOT/icon.png" "$INSTALL_DIR/icon.png"
+fi
 
 DESKTOP_EXE="$INSTALL_DIR/KontroXXL.Desktop"
 [ -x "$DESKTOP_EXE" ] || die "Masaustu yurutulebiliri bulunamadi: $DESKTOP_EXE"
-
-cp -f "$REPO_ROOT/icon.png" "$INSTALL_DIR/icon.png"
+[ -f "$INSTALL_DIR/icon.png" ] || die "Ikon bulunamadi: $INSTALL_DIR/icon.png"
 
 say "Masaustu girdisi yaziliyor -> $DESKTOP_FILE"
 mkdir -p "$DESKTOP_DIR"

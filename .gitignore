@@ -32,3 +32,6 @@ config.json
 
 # Velopack kurulum paketleri — kaynaktan uretilir
 releases/
+
+# Faz L2: installer/pack-linux.sh ciktisi (tar.gz + .deb)
+/dist/

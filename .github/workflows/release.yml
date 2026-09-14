@@ -1,0 +1,183 @@
+# KontroXXL — iki platformlu yayin.
+#
+# Bir `v*` etiketi itildiginde calisir ve TEK bir GitHub Release'e hem Windows hem
+# Linux varliklarini koyar: depoyu goren biri Windows'taysa Setup.exe'yi,
+# Linux'taysa tar.gz (ya da .deb) indirip kullanabilsin.
+#
+# Velopack guncelleme zinciri Windows tarafinda BOZULMAMALI: uygulama kendi
+# `GithubSource` cagrisiyla bu release'in varliklarini okuyor. Bu yuzden
+# `releases/` klasorunun TAMAMI yuklenir (Setup.exe + *-full.nupkg + *-delta.nupkg
+# + releases*.json) ve paketlemeden once ONCEKI release indirilir, yoksa delta
+# uretilemez ve her guncelleme tam paket indirmeye duser.
+
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:        # elle deneme; bu yolda release OLUSTURULMAZ
+
+permissions:
+  contents: write           # release olusturmak ve varlik yuklemek icin
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Surum kapisi: etiket ile Directory.Build.props ayni seyi soylemeli.
+  # Spec 8.9'un CI karsiligi — yanlis damgali bir Setup.exe yayinlamak, yayinladiktan
+  # SONRA fark edilirse geri alinamaz.
+  # ---------------------------------------------------------------------------
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: read
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n1)"
+          [ -n "$version" ] || { echo "Directory.Build.props icinde <Version> yok."; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Surum: $version"
+
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            tag="${GITHUB_REF_NAME#v}"
+            if [ "$tag" != "$version" ]; then
+              echo "Etiket ($GITHUB_REF_NAME) ile Directory.Build.props ($version) uyusmuyor." >&2
+              exit 1
+            fi
+          fi
+
+  # ---------------------------------------------------------------------------
+  # Linux: servis + masaustu panosu, self-contained. tar.gz her dagitimda calisir,
+  # .deb Debian/Ubuntu icin. Ikisini de installer/pack-linux.sh uretiyor — CI'da
+  # yerelde kosturulandan BASKA bir betik olmasin.
+  # ---------------------------------------------------------------------------
+  linux:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          # Core ve Shared net8.0 hedefliyor, servis/panolar net10.0. Ikisi de
+          # kurulunca testler DOTNET_ROLL_FORWARD hilesi olmadan kosar.
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Testler
+        run: dotnet test KontroXXL.sln -c Release --nologo
+
+      - name: Paketle (tar.gz + .deb)
+        run: bash installer/pack-linux.sh "$GITHUB_WORKSPACE/dist"
+
+      - name: Icerigi dogrula
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="${{ needs.version.outputs.version }}"
+          tarball="dist/KontroXXL-$v-linux-x64.tar.gz"
+          tar tzf "$tarball" | grep -q "KontroXXL-$v-linux-x64/install-linux.sh"
+          tar tzf "$tarball" | grep -q "KontroXXL-$v-linux-x64/uninstall-linux.sh"
+          tar tzf "$tarball" | grep -q "KontroXXL-$v-linux-x64/bin/KontroXXL.Linux$"
+          tar tzf "$tarball" | grep -q "KontroXXL-$v-linux-x64/bin/KontroXXL.Desktop$"
+          ls -la dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # Windows: mevcut Velopack zinciri (publish.ps1 + pack.ps1) AYNEN kullanilir.
+  # Bu is Linux'ta kosturulamaz; `vpk` Windows kurulum paketi uretir.
+  # ---------------------------------------------------------------------------
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: vpk kur (surum csproj'dan, sabitlenmis)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . installer/common.ps1
+          $v = Get-VelopackPackageVersion -ProjectPath 'src/KontroXXL_WinApp/KontroXXL_WinApp.csproj'
+          Write-Host "Velopack: $v"
+          dotnet tool install -g vpk --version $v
+          echo "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      # Delta uretimi ONCEKI *-full.nupkg'yi okur. Yoksa (ilk yayin) sorun degil:
+      # tam paket uretilir. Bu yuzden hata yayini dusurmez.
+      - name: Onceki release'i indir (delta icin)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory -Force -Path releases | Out-Null
+          vpk download github --repoUrl "https://github.com/${{ github.repository }}" --outputDir releases
+
+      - name: Paketle (Velopack)
+        shell: pwsh
+        run: ./installer/pack.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: releases/**
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # Tek release, iki platformun varliklari.
+  # ---------------------------------------------------------------------------
+  publish:
+    needs: [version, linux, windows]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: linux, path: assets }
+
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: assets }
+
+      - run: ls -la assets
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: KontroXXL ${{ needs.version.outputs.version }}
+          # Velopack'in GithubSource'u DRAFT ve PRERELEASE surumleri okumaz:
+          # ikisi de false kalmali, yoksa guncelleme zinciri sessizce kesilir.
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: assets/*
+          body: |
+            ## Kurulum
+
+            **Windows** — `KontroXXL-win-Setup.exe` indirip calistirin.
+            Gerekirse .NET 8 Desktop calisma zamanini kurulum kendisi indirir.
+
+            **Linux (x64)** — `KontroXXL-${{ needs.version.outputs.version }}-linux-x64.tar.gz`
+            indirin, acin, `./install-linux.sh` calistirin. sudo gerekmez ve
+            .NET kurulu olmasi gerekmez; paket kendi calisma zamanini tasir.
+            Debian/Ubuntu icin `.deb` de var:
+            `sudo apt install ./kontroxxl_${{ needs.version.outputs.version }}_amd64.deb`,
+            ardindan `systemctl --user enable --now kontroxxl`.
