@@ -86,6 +86,7 @@ if (args.Contains("--where"))
 // --- Servisler ---------------------------------------------------------------
 var state = new AppState();
 var notifier = new DesktopNotifier(log);
+var inhibitor = new SleepInhibitor(log);
 var nas = new NasCoordinator(config, state, notifier, log);
 nas.ApplyApiKey();
 
@@ -100,6 +101,7 @@ builder.Services.AddSingleton(state);
 builder.Services.AddSingleton(log);
 builder.Services.AddSingleton(nas);
 builder.Services.AddSingleton(notifier);
+builder.Services.AddSingleton(inhibitor);
 builder.Services.AddSingleton(new LinuxTelemetry(log));
 builder.Services.AddSingleton(new ShellShortcutRunner(log));
 
@@ -127,6 +129,7 @@ try
 finally
 {
     nas.Dispose();
+    inhibitor.Dispose();   // asili kalmis bir uyku kilidi birakilmasin
     log.Info("KontroXXL Linux servisi durdu.");
     (log as IDisposable)?.Dispose();
 }
