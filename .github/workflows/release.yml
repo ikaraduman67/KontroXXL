@@ -85,10 +85,13 @@ jobs:
           set -euo pipefail
           v="${{ needs.version.outputs.version }}"
           tarball="dist/KontroXXL-$v-linux-x64.tar.gz"
-          tar tzf "$tarball" | grep -q "KontroXXL-$v-linux-x64/install-linux.sh"
-          tar tzf "$tarball" | grep -q "KontroXXL-$v-linux-x64/uninstall-linux.sh"
-          tar tzf "$tarball" | grep -q "KontroXXL-$v-linux-x64/bin/KontroXXL.Linux$"
-          tar tzf "$tarball" | grep -q "KontroXXL-$v-linux-x64/bin/KontroXXL.Desktop$"
+          # Listeyi BIR kez dosyaya al: `tar | grep -q` ile grep ilk eslesmede kapanir,
+          # tar EPIPE alir ve pipefail adimi dusurur (ilk v2.3.0 kosusu boyle patladi).
+          tar tzf "$tarball" > /tmp/tar-list.txt
+          for want in install-linux.sh uninstall-linux.sh bin/KontroXXL.Linux bin/KontroXXL.Desktop; do
+            grep -qx "KontroXXL-$v-linux-x64/$want" /tmp/tar-list.txt \
+              || { echo "Pakette eksik: $want" >&2; exit 1; }
+          done
           ls -la dist/
 
       - uses: actions/upload-artifact@v4
