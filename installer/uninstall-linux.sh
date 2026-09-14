@@ -14,6 +14,8 @@ set -euo pipefail
 
 INSTALL_DIR="${KONTROXXL_INSTALL_DIR:-$HOME/.local/opt/KontroXXL}"
 UNIT_FILE="$HOME/.config/systemd/user/kontroxxl.service"
+DESKTOP_FILE="${XDG_DATA_HOME:-$HOME/.local/share}/applications/kontroxxl.desktop"
+AUTOSTART_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/kontroxxl-tray.desktop"
 SERVICE="kontroxxl"
 
 say() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
@@ -30,6 +32,20 @@ if [ -f "$UNIT_FILE" ]; then
   rm -f "$UNIT_FILE"
   command -v systemctl >/dev/null 2>&1 && systemctl --user daemon-reload || true
 fi
+
+# Faz L2: masaustu arayuzu calisiyorsa kapat, yoksa silinen dosyalari tutar.
+if pgrep -x KontroXXL.Desktop >/dev/null 2>&1; then
+  say "Masaustu arayuzu kapatiliyor"
+  pkill -x KontroXXL.Desktop || true
+  sleep 1
+fi
+
+for f in "$DESKTOP_FILE" "$AUTOSTART_FILE"; do
+  if [ -f "$f" ]; then
+    say "Siliniyor: $f"
+    rm -f "$f"
+  fi
+done
 
 if [ -d "$INSTALL_DIR" ]; then
   say "Kurulum dizini siliniyor: $INSTALL_DIR"

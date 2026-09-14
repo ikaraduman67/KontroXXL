@@ -16,10 +16,15 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT="$REPO_ROOT/src/KontroXXL.Linux/KontroXXL.Linux.csproj"
+DESKTOP_PROJECT="$REPO_ROOT/src/KontroXXL.Desktop/KontroXXL.Desktop.csproj"
 
 INSTALL_DIR="${KONTROXXL_INSTALL_DIR:-$HOME/.local/opt/KontroXXL}"
 UNIT_DIR="$HOME/.config/systemd/user"
 UNIT_FILE="$UNIT_DIR/kontroxxl.service"
+DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+DESKTOP_FILE="$DESKTOP_DIR/kontroxxl.desktop"
+AUTOSTART_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
+AUTOSTART_FILE="$AUTOSTART_DIR/kontroxxl-tray.desktop"
 SERVICE="kontroxxl"
 RUNTIME_ID="linux-x64"
 
@@ -50,6 +55,52 @@ dotnet publish "$PROJECT" \
 
 EXE="$INSTALL_DIR/KontroXXL.Linux"
 [ -x "$EXE" ] || die "Yayin sonrasi yurutulebilir bulunamadi: $EXE"
+
+# Faz L2: masaustu arayuzu AYNI klasore yayinlanir. Ikisi de self-contained
+# linux-x64/net10.0 oldugu icin paylasilan calisma zamani derlemeleri birebir ayni;
+# ikinci yayin yalnizca kendi dosyalarini ekler.
+say "Masaustu arayuzu yayinlaniyor -> $INSTALL_DIR"
+dotnet publish "$DESKTOP_PROJECT" \
+  -c Release \
+  -r "$RUNTIME_ID" \
+  --self-contained true \
+  -p:DebugType=none \
+  -o "$INSTALL_DIR" \
+  --nologo
+
+DESKTOP_EXE="$INSTALL_DIR/KontroXXL.Desktop"
+[ -x "$DESKTOP_EXE" ] || die "Masaustu yurutulebiliri bulunamadi: $DESKTOP_EXE"
+
+cp -f "$REPO_ROOT/icon.png" "$INSTALL_DIR/icon.png"
+
+say "Masaustu girdisi yaziliyor -> $DESKTOP_FILE"
+mkdir -p "$DESKTOP_DIR"
+cat > "$DESKTOP_FILE" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=KontroXXL
+Comment=LCD servisinin masaustu panosu
+Exec=$DESKTOP_EXE
+Icon=$INSTALL_DIR/icon.png
+Terminal=false
+Categories=Utility;System;Monitor;
+StartupWMClass=KontroXXL.Desktop
+DESKTOP
+
+# Tepsi ikonu oturumla birlikte acilsin. --tray: pencere acilmaz, yalnizca ikon.
+say "Otomatik baslatma yaziliyor -> $AUTOSTART_FILE"
+mkdir -p "$AUTOSTART_DIR"
+cat > "$AUTOSTART_FILE" <<AUTOSTART
+[Desktop Entry]
+Type=Application
+Name=KontroXXL (tepsi)
+Exec=$DESKTOP_EXE --tray
+Icon=$INSTALL_DIR/icon.png
+Terminal=false
+X-GNOME-Autostart-enabled=true
+AUTOSTART
+
+update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
 
 say "systemd kullanici birimi yaziliyor -> $UNIT_FILE"
 mkdir -p "$UNIT_DIR"
@@ -101,7 +152,32 @@ Kurulum tamam.
   Anahtar : $EXE --set-api-key
   Yollar  : $EXE --where
   Bildirim: $EXE --notify-test
+  Arayuz  : $DESKTOP_EXE        (tepsi icin: --tray)
+  Soket   : \${XDG_RUNTIME_DIR}/kontroxxl.sock
 NOTE
+
+# GNOME'da tepsi ikonu ancak AppIndicator uzantisiyla gorunur: Avalonia'nin TrayIcon'u
+# org.kde.StatusNotifierWatcher'a kayit olur, o servisi de bu uzanti saglar. Uzanti
+# kapaliyken uygulama YINE CALISIR, yalnizca ikon cikmaz — bunu sessiz birakmak
+# kullanicinin "acilmadi" sanip bosuna aramasina yol acar.
+if command -v gdbus >/dev/null 2>&1 &&
+   [ "$(gdbus call --session --dest org.freedesktop.DBus \
+        --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.NameHasOwner \
+        org.kde.StatusNotifierWatcher 2>/dev/null)" = "(true,)" ]; then
+  : # tepsi calisiyor, soylenecek bir sey yok
+elif command -v gnome-extensions >/dev/null 2>&1 &&
+     gnome-extensions list 2>/dev/null | grep -q appindicator; then
+  IND="$(gnome-extensions list 2>/dev/null | grep appindicator | head -n1)"
+  printf '\nTepsi ikonu icin AppIndicator uzantisi ETKIN DEGIL:\n\n'
+  printf '  gnome-extensions enable %s\n\n' "$IND"
+  printf 'Wayland oturumunda uzanti ancak OTURUM ACILIP KAPANINCA devreye girer.\n'
+  printf 'O zamana kadar pencere calisir, tepsi ikonu gorunmez.\n'
+else
+  printf '\nTepsi ikonu icin bir AppIndicator/StatusNotifier uzantisi gerekiyor\n'
+  printf '(GNOME: ubuntu-appindicators@ubuntu.com). Uzanti olmadan pencere calisir,\n'
+  printf 'tepsi ikonu gorunmez.\n'
+fi
 
 # Linger: kullanici servisleri oturum kapaninca durur. Acmak sudo ister, bu yuzden
 # betik DENEMEZ — sudo istemek bu kurulumun "sistem geneline hicbir sey yazmaz"
