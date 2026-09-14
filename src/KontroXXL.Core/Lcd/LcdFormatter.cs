@@ -10,10 +10,13 @@ public static class LcdFormatter
 {
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    public static LcdFrame Render(LcdMenuState state, LcdViewData d, LcdRenderContext ctx) => state.Mode switch
+    /// <param name="layout">
+    /// Ana menude gorunen girdiler. null ise donmus dort ogeli menu (Windows davranisi).
+    /// </param>
+    public static LcdFrame Render(LcdMenuState state, LcdViewData d, LcdRenderContext ctx, LcdMenuLayout? layout = null) => state.Mode switch
     {
         LcdMode.Home => RenderHome(state, d, ctx),
-        LcdMode.Menu => new LcdFrame(LcdText.Fit("> SYSTEM MENU"), MenuItem(state.Index), null),
+        LcdMode.Menu => new LcdFrame(LcdText.Fit("> SYSTEM MENU"), (layout ?? LcdMenuLayout.Full).Label(state.Index), null),
         LcdMode.Apps => RenderApps(state, d, ctx),
         LcdMode.Pools => RenderPools(state, d, ctx),
         LcdMode.Shortcuts => RenderShortcuts(state, d, ctx),
@@ -81,14 +84,6 @@ public static class LcdFormatter
         int i = SafeIndex(s.Index, d.ShortcutNames.Count);
         return new LcdFrame(LcdText.Fit("ACTIONS:"), LcdText.Scroll(d.ShortcutNames[i], ctx.ScrollOffset), null);
     }
-
-    static string MenuItem(int index) => LcdText.Fit(index switch
-    {
-        0 => "1. NAS APPS",
-        1 => "2. NAS POOLS",
-        2 => "3. SHORTCUTS",
-        _ => "4. NAS POWER",
-    });
 
     static string NasPowerItem(int index) => LcdText.Fit(index switch
     {

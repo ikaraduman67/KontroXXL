@@ -62,14 +62,14 @@ public class SerialPortResolverTests
     {
         // by-id yolu kararlidir: ayni adapter her zaman ayni ada baglanir, ttyUSB0/1
         // ise takma sirasina gore degisir.
-        string secilen = SerialPortResolver.Resolve(null, new[] { GercekById }, new[] { "/dev/ttyUSB0" });
+        string? secilen = SerialPortResolver.Resolve(null, new[] { GercekById }, new[] { "/dev/ttyUSB0" });
         Assert.Equal(GercekById, secilen);
     }
 
     [Fact]
     public void Skips_unrecognised_by_id_links_and_takes_the_recognised_one()
     {
-        string secilen = SerialPortResolver.Resolve(null,
+        string? secilen = SerialPortResolver.Resolve(null,
             new[] { "/dev/serial/by-id/usb-Generic_Smart_Card_Reader-if00", GercekById },
             HicYok);
         Assert.Equal(GercekById, secilen);

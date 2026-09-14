@@ -32,9 +32,18 @@ public static class LcdMenuModel
     public const int NasPowerItemCount = 3;  // REBOOT / SHUTDOWN / CANCEL
     public const int HomePageCount = 4;      // CPU / GPU / NAS / ALERTS
 
+    /// <summary>Menu duzeni verilmezse donmus dort ogeli menu kullanilir (Windows davranisi).</summary>
     public static LcdTransition Apply(LcdMenuState state, LcdInput input, MenuCounts counts)
+        => Apply(state, input, counts, LcdMenuLayout.Full);
+
+    /// <param name="layout">
+    /// Ana menude o an GORUNEN girdiler. Gorunen liste ile tiklama cozumu ayni
+    /// kaynaktan gelir; aksi halde "3. NAS POWER" yazan satir baska bir sey acardi.
+    /// </param>
+    public static LcdTransition Apply(LcdMenuState state, LcdInput input, MenuCounts counts, LcdMenuLayout layout)
     {
-        int max = MaxFor(state.Mode, counts);
+        layout ??= LcdMenuLayout.Full;
+        int max = MaxFor(state.Mode, counts, layout);
         int index = Clamp(state.Index, max);
         var s = state with { Index = index };
 
@@ -43,14 +52,14 @@ public static class LcdMenuModel
             LcdInput.Back => Back(s),
             LcdInput.Up => Step(s, +1, max),
             LcdInput.Down => Step(s, -1, max),
-            LcdInput.Click => Click(s, max),
+            LcdInput.Click => Click(s, max, layout),
             _ => new LcdTransition(s, LcdEffect.None, 0),
         };
     }
 
-    static int MaxFor(LcdMode mode, MenuCounts c) => mode switch
+    static int MaxFor(LcdMode mode, MenuCounts c, LcdMenuLayout layout) => mode switch
     {
-        LcdMode.Menu => MenuItemCount,
+        LcdMode.Menu => layout.Count,
         LcdMode.Apps => c.Apps,
         LcdMode.Pools => c.Pools,
         LcdMode.Shortcuts => c.Shortcuts,
@@ -82,7 +91,7 @@ public static class LcdMenuModel
         return new LcdTransition(s with { Index = next }, LcdEffect.None, 0);
     }
 
-    static LcdTransition Click(LcdMenuState s, int max)
+    static LcdTransition Click(LcdMenuState s, int max, LcdMenuLayout layout)
     {
         switch (s.Mode)
         {
@@ -90,11 +99,12 @@ public static class LcdMenuModel
                 return new LcdTransition(s with { Mode = LcdMode.Menu, Index = 0 }, LcdEffect.None, 0);
 
             case LcdMode.Menu:
-                return s.Index switch
+                // Hedef, EKRANDA gorulen girdiden cozulur — sabit bir indeks tablosundan degil.
+                return layout.At(s.Index) switch
                 {
-                    0 => new LcdTransition(s with { Mode = LcdMode.Apps, Index = 0 }, LcdEffect.RequestSync, 0),
-                    1 => new LcdTransition(s with { Mode = LcdMode.Pools, Index = 0 }, LcdEffect.RequestSync, 0),
-                    2 => new LcdTransition(s with { Mode = LcdMode.Shortcuts, Index = 0 }, LcdEffect.None, 0),
+                    LcdMenuEntry.Apps => new LcdTransition(s with { Mode = LcdMode.Apps, Index = 0 }, LcdEffect.RequestSync, 0),
+                    LcdMenuEntry.Pools => new LcdTransition(s with { Mode = LcdMode.Pools, Index = 0 }, LcdEffect.RequestSync, 0),
+                    LcdMenuEntry.Shortcuts => new LcdTransition(s with { Mode = LcdMode.Shortcuts, Index = 0 }, LcdEffect.None, 0),
                     _ => new LcdTransition(s with { Mode = LcdMode.NasPower, Index = 0 }, LcdEffect.None, 0),
                 };
 
