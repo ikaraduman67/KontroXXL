@@ -63,6 +63,17 @@ if (config.UnprotectSecrets(secrets))
 if (args.Contains("--set-api-key"))
     return SetApiKey(config, secrets, log);
 
+// TESHIS: bildirim ucunun GERCEKTEN calistigini gostermek icin. Uretim davranisini
+// degistirmez; yalnizca bu bayrak verildiginde tek bir bildirim gonderir ve ciker.
+if (args.Contains("--notify-test"))
+{
+    var probe = new DesktopNotifier(log);
+    if (!probe.Available) { Console.Error.WriteLine("notify-send yok."); return 1; }
+    probe.Notify("KontroXXL: bildirim testi",
+                 "Bunu gorduyseniz NAS alarm bildirimleri calisiyor demektir.");
+    return 0;
+}
+
 if (args.Contains("--where"))
 {
     Console.WriteLine($"config : {paths.ConfigFile}");
@@ -74,7 +85,8 @@ if (args.Contains("--where"))
 
 // --- Servisler ---------------------------------------------------------------
 var state = new AppState();
-var nas = new NasCoordinator(config, state, log);
+var notifier = new DesktopNotifier(log);
+var nas = new NasCoordinator(config, state, notifier, log);
 nas.ApplyApiKey();
 
 var builder = Host.CreateApplicationBuilder(args);
@@ -87,6 +99,7 @@ builder.Services.AddSingleton(config);
 builder.Services.AddSingleton(state);
 builder.Services.AddSingleton(log);
 builder.Services.AddSingleton(nas);
+builder.Services.AddSingleton(notifier);
 builder.Services.AddSingleton(new LinuxTelemetry(log));
 builder.Services.AddSingleton(new ShellShortcutRunner(log));
 

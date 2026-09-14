@@ -1,6 +1,7 @@
 using KontroXXL.Core.Diagnostics;
 using KontroXXL.Core.Logging;
 using KontroXXL.Core.Security;
+using KontroXXL.Linux.Platform;
 using KontroXXL.Shared.Configuration;
 using KontroXXL.Shared.Nas;
 
@@ -19,6 +20,7 @@ public sealed class NasCoordinator : IDisposable
     readonly AppConfig _config;
     readonly AppState _state;
     readonly ILog _log;
+    readonly DesktopNotifier _notifier;
     readonly TruenasClient _client;
 
     readonly AlertNotificationOptions _alertOptions = new();
@@ -29,10 +31,11 @@ public sealed class NasCoordinator : IDisposable
     /// <summary>Yeni alarm dogdugunda LCD ticker metni. LCD dongusu abone olur.</summary>
     public Action<string>? AlertTicker { get; set; }
 
-    public NasCoordinator(AppConfig config, AppState state, ILog log)
+    public NasCoordinator(AppConfig config, AppState state, DesktopNotifier notifier, ILog log)
     {
         _config = config;
         _state = state;
+        _notifier = notifier;
         _log = log;
         _client = new TruenasClient(() => _config.TruenasIp, log);
     }
@@ -80,6 +83,12 @@ public sealed class NasCoordinator : IDisposable
             {
                 _log.Info($"LCD ticker tetiklendi: {decision.NewAlertCount} yeni uyari.");
                 AlertTicker?.Invoke($"! YENI ALARM: {decision.NewAlertCount} uyari !  ");
+
+                // F4-1'in Linux karsiligi: Windows tepsi balonu yerine masaustu bildirimi.
+                // Ayni ayar (NotifyOnNasAlerts) her iki platformda da gecerli; kapaliysa
+                // LCD ticker'i yine calisir, yalnizca masaustu bildirimi susar.
+                if (_config.NotifyOnNasAlerts) _notifier.Notify(decision.Title, decision.Body);
+                else _log.Debug("NotifyOnNasAlerts kapali; masaustu bildirimi atlandi.");
             }
         }
 

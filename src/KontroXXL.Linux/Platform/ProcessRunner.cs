@@ -43,6 +43,42 @@ public static class ProcessRunner
         catch { return null; }
     }
 
+    /// <summary>
+    /// Argumanlari TEK TEK verir (kabuk tirnaklama yok). Kullanicidan gelen metin
+    /// (alarm basligi gibi) bir komut satirina gomulecekse bu asiri yuklemeyi kullanin:
+    /// <c>Arguments</c> dizesi bosluk ve tirnaga gore bolunur, <c>ArgumentList</c>
+    /// bolunmez — yani metin icindeki tirnak ya da <c>--option</c> benzeri bir parca
+    /// arguman sinirini kaydiramaz.
+    /// </summary>
+    public static string? Run(string fileName, IEnumerable<string> arguments, int timeoutMs = 2000)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = fileName,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            foreach (string a in arguments) psi.ArgumentList.Add(a);
+
+            using var p = Process.Start(psi);
+            if (p is null) return null;
+
+            string stdout = p.StandardOutput.ReadToEnd();
+            if (!p.WaitForExit(timeoutMs))
+            {
+                try { p.Kill(entireProcessTree: true); } catch { }
+                return null;
+            }
+
+            return p.ExitCode == 0 ? stdout : null;
+        }
+        catch { return null; }
+    }
+
     /// <summary>PATH uzerinde bir komut var mi.</summary>
     public static bool Exists(string fileName)
     {
