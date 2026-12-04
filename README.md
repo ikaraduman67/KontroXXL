@@ -110,7 +110,7 @@ flowchart LR
         T <--> U
     end
     W["WMI (Win) · /proc, /sys (Linux)<br/>nvidia-smi · CPU / RAM / GPU / net"] --> T
-    N["TrueNAS REST API<br/>pools · apps · alerts · power"] <--> T
+    N["TrueNAS JSON-RPC (wss)<br/>pools · apps · alerts · power"] <--> T
     T -- "L0= / L1= / B1= / CLR / ON / OFF" --> A
     A -- "EV:UP / EV:DN / EV:CLICK / EV:BACK" --> T
     A["Arduino ATmega328<br/>arduino_kontrol.ino"] -- "I²C 0x27" --> L["16×2 LCD"]

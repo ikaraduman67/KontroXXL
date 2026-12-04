@@ -48,7 +48,7 @@ namespace KontroXXL.Shared.Nas
     ///   <see cref="HasKey"/> false olur; cagiran taraf anket ATLAR — sessiz 401 dongusu yok.
     /// - TLS dogrulamasi YALNIZCA yapilandirilmis NAS adresi icin gevsetilir (F19).
     /// </remarks>
-    public sealed class TruenasClient : IDisposable
+    public sealed class TruenasClient : ITruenasClient
     {
         readonly Func<string> _ip;
         readonly ILog _log;

@@ -21,7 +21,7 @@ public sealed class NasCoordinator : IDisposable
     readonly AppState _state;
     readonly ILog _log;
     readonly DesktopNotifier _notifier;
-    readonly TruenasClient _client;
+    readonly ITruenasClient _client;
 
     readonly AlertNotificationOptions _alertOptions = new();
     AlertNotificationState _alertState = AlertNotificationState.Initial;
@@ -37,7 +37,7 @@ public sealed class NasCoordinator : IDisposable
         _state = state;
         _notifier = notifier;
         _log = log;
-        _client = new TruenasClient(() => _config.TruenasIp, log);
+        _client = TruenasClientFactory.Create(config.UseLegacyRestApi, () => _config.TruenasIp, log);
     }
 
     /// <summary>Anahtari degerlendirip uygular; NAS'in konusup konusmayacagini belirler.</summary>

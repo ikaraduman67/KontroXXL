@@ -46,6 +46,10 @@ namespace KontroXXL.Shared.Configuration
 
         public bool EnableNasModule { get; set; } = true;
 
+        // TrueNAS 26.04 REST API'yi kaldiriyor. Varsayilan JSON-RPC (websocket); true =
+        // gecis suresince eski REST yolu. 26.04'e gecince bu bayrak ve REST istemcisi silinir.
+        public bool UseLegacyRestApi { get; set; }
+
         // F4-1: NAS'ta yeni bir uyari dogdugunda Windows tepsi balonu.
         // Faz 2 oncesi dosyalarda alan yok -> null; varsayilan ACIK.
         [JsonProperty("NotifyOnNasAlerts")]

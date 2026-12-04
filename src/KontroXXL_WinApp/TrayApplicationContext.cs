@@ -30,7 +30,7 @@ namespace KontroXXL_WinApp
         private AppPaths paths;
         private KontroXXL.Core.Security.ISecretProtector secrets;
         private SerialLink serial;
-        private TruenasClient nas;
+        private ITruenasClient nas;
         private CoreAudioController audioController;
         private System.Windows.Forms.Timer lcdTimer, pcTimer, nasTimer, flushTimer;
         private bool isPcUpdating = false;
@@ -109,9 +109,9 @@ namespace KontroXXL_WinApp
                 if (config.UnprotectSecrets(secrets)) { config.MarkDirty(); log.Info("API anahtari sifrelendi (goc)."); }
                 if (config.SecretUnreadable) log.Info("API anahtari cozulemedi — Ayarlar'dan yeniden girilmeli.");
 
-                // Faz L1: REST govdesi KontroXXL.Shared'daki TruenasClient'a TASINDI.
+                // NAS istemcisi KontroXXL.Shared'da: varsayilan JSON-RPC, UseLegacyRestApi ile REST.
                 // TLS gevsetmesi (F19) ve 5 sn zaman asimi orada, tek kopya olarak duruyor.
-                nas = new TruenasClient(() => config.TruenasIp, log);
+                nas = TruenasClientFactory.Create(config.UseLegacyRestApi, () => config.TruenasIp, log);
 
                 // F4-5: NAS istemcisinin kurulumu KENDI icinde yasar. 2026-09-04'te
                 // buradaki tek bir istisna (anahtarda satir sonu) butun kurucuyu

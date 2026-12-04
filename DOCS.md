@@ -4,6 +4,17 @@
 
 ---
 
+## TrueNAS iletişimi: JSON-RPC 2.0 (websocket)
+
+TrueNAS 26.04 REST API'yi kaldırıyor. Varsayılan istemci `TruenasRpcClient` (`wss://<TruenasIp>/api/current`,
+`auth.login_with_api_key`); iki platform da `ITruenasClient` üzerinden kullanır. Aşağıdaki eski bölümlerde
+anlatılan REST akışı yalnızca `config.json` içinde `"UseLegacyRestApi": true` ise çalışır (uygulama/servis
+yeniden başlatılmalı). 26.04'e geçince bayrak ve `TruenasClient` silinecek.
+
+- Tek kalıcı bağlantı; koparsa 1-2-4…60 sn bekleyerek yeniden bağlanır, reddedilen anahtar 5 dk denenmez.
+- CPU, sıcaklık, bellek, ağ: `reporting.realtime` aboneliği (5 sn).
+- Alarm/servis listesi: değişiklik olayıyla, en geç 300 sn; havuz ve `system.info`: 60 sn.
+
 ## 1. Sistem Mimarisi
 
 ```
@@ -13,7 +24,7 @@
 │  TrayApplicationContext.cs ◄──► MainForm.cs             │
 │  • Dört bağımsız timer (§3.2)   • PC Dashboard          │
 │  • GPU / CPU / RAM              • NAS Dashboard         │
-│  • TrueNAS REST API             • NAS Apps              │
+│  • TrueNAS JSON-RPC (wss)       • NAS Apps              │
 │  • Serial port (Arduino)        • Quick Actions         │
 │  • Audio control                • System Config         │
 │  • LCD komut üretimi                                    │
